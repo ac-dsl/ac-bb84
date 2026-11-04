@@ -1,0 +1,146 @@
+-- The post-processing claim and its simulator, as ported from the old repository (2026-11-05).
+-- Fails to elaborate in ac-lang: "Application type mismatch ... caseAt (Option (Bits n)) ... fun outcome =>
+-- ... if outcome.isSome = true then ... callAt ... AUTHR.B.Tag.Send ... else ?m", i.e. a call after a
+-- classical call result, inside a handler that also holds qubits (here `qm.Take` in the same simulator).
+-- Minimal repro: ACBB84/Toys/T1.lean with `sent <- sec.Take` replaced by `sent <- sec.Tap; sec.Drop`.
+
+claim post_secure :
+  [ qm : QMEAS n, ab : AUTH (AliceMsg n m ℓ t), ba : AUTHR (BobMsg n) ]
+    -[ post, (ε) ]->  key : KEY ℓ
+where
+  -- Eve's view of the real world, made from the ideal one: run BB84 on resources of its own,
+  -- catching up on what Alice and Bob have done whenever Eve acts, and tell the key resource,
+  -- when a party could finish, whether it accepts.
+  simulator sim uses [ qm : QMEAS n, ab : AUTH (AliceMsg n m ℓ t), ba : AUTHR (BobMsg n) ] :=
+    state x : Bits n <-$ uniform (Bits n)
+    state θ : Bits n <-$ uniform (Bits n)
+    state pa : Seed m ℓ <-$ uniform (Seed m ℓ)
+    state au : Seed m t <-$ uniform (Seed m t)
+    state θ' : Bits n <-$ uniform (Bits n)
+    state T : Bits n <-$ uniform (Bits n)
+    state y : Bits n := fun _ => false
+    state aliceSent : Bool := false
+    state measured : Bool := false
+    state toAlice : Bool := false
+    state aliceDone : Bool := false
+    state toBob : Bool := false
+
+    on out.qm.Take =>
+      (sA, gA, sB, _) <- key.Look
+      when sA and not aliceSent:
+        aliceSent := true
+        qm.Prepare (x, θ)
+      when sB and not measured:
+        outcome <- qm.Measure θ'
+        when outcome.isSome:
+          y := outcome.getD y
+          measured := true
+          ba.Send (θ', T, onTests T y)
+      when gA and toAlice and not aliceDone:
+        aliceDone := true
+        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+      (was, w) <- qm.Take
+      reply out.qm.Taken (was, w)
+    on out.qm.Put q =>
+      (sA, gA, sB, _) <- key.Look
+      when sA and not aliceSent:
+        aliceSent := true
+        qm.Prepare (x, θ)
+      when sB and not measured:
+        outcome <- qm.Measure θ'
+        when outcome.isSome:
+          y := outcome.getD y
+          measured := true
+          ba.Send (θ', T, onTests T y)
+      when gA and toAlice and not aliceDone:
+        aliceDone := true
+        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+      qm.Put q
+      reply out.qm.Done
+    on out.qm.Pass =>
+      (sA, gA, sB, _) <- key.Look
+      when sA and not aliceSent:
+        aliceSent := true
+        qm.Prepare (x, θ)
+      when sB and not measured:
+        outcome <- qm.Measure θ'
+        when outcome.isSome:
+          y := outcome.getD y
+          measured := true
+          ba.Send (θ', T, onTests T y)
+      when gA and toAlice and not aliceDone:
+        aliceDone := true
+        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+      qm.Pass
+      reply out.qm.Done
+    on out.ba.Read =>
+      (sA, gA, sB, _) <- key.Look
+      when sA and not aliceSent:
+        aliceSent := true
+        qm.Prepare (x, θ)
+      when sB and not measured:
+        outcome <- qm.Measure θ'
+        when outcome.isSome:
+          y := outcome.getD y
+          measured := true
+          ba.Send (θ', T, onTests T y)
+      when gA and toAlice and not aliceDone:
+        aliceDone := true
+        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+      said <- ba.Read
+      reply out.ba.Message said
+    on out.ba.Deliver =>
+      (sA, gA, sB, _) <- key.Look
+      when sA and not aliceSent:
+        aliceSent := true
+        qm.Prepare (x, θ)
+      when sB and not measured:
+        outcome <- qm.Measure θ'
+        when outcome.isSome:
+          y := outcome.getD y
+          measured := true
+          ba.Send (θ', T, onTests T y)
+      when gA and toAlice and not aliceDone:
+        aliceDone := true
+        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+      ba.Deliver
+      when measured and not toAlice:
+        toAlice := true
+        key.ToAlice (aliceFinish x θ pa au (θ', T, onTests T y)).2.isSome
+      reply out.ba.Done
+    on out.ab.Read =>
+      (sA, gA, sB, _) <- key.Look
+      when sA and not aliceSent:
+        aliceSent := true
+        qm.Prepare (x, θ)
+      when sB and not measured:
+        outcome <- qm.Measure θ'
+        when outcome.isSome:
+          y := outcome.getD y
+          measured := true
+          ba.Send (θ', T, onTests T y)
+      when gA and toAlice and not aliceDone:
+        aliceDone := true
+        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+      said <- ab.Read
+      reply out.ab.Message said
+    on out.ab.Deliver =>
+      (sA, gA, sB, _) <- key.Look
+      when sA and not aliceSent:
+        aliceSent := true
+        qm.Prepare (x, θ)
+      when sB and not measured:
+        outcome <- qm.Measure θ'
+        when outcome.isSome:
+          y := outcome.getD y
+          measured := true
+          ba.Send (θ', T, onTests T y)
+      when gA and toAlice and not aliceDone:
+        aliceDone := true
+        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+      ab.Deliver
+      when aliceDone and not toBob:
+        toBob := true
+        key.ToBob (bobFinish y θ' T (aliceFinish x θ pa au (θ', T, onTests T y)).1).isSome
+      reply out.ab.Done
+
