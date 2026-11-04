@@ -13,7 +13,7 @@ reported in `../ac-quantum/plans/REPORT.md`.
 | `ACBB84/Toys/T2.lean` | conjugate coding | proved (same basis: the bit; other basis: a fair coin) |
 | `ACBB84/Toys/T3.lean` | intercept-and-resend, one qubit | proved (`guessed`, `missed`: error ½ when the basis is missed, so ¼ overall) |
 | `ACBB84/Specs.lean` | BB84: `KEY`, `QCHAN`, `AUTH`, `AUTHR`, `QMEAS`, blockers, protocols `qlayer` and `post`, claim `qlayer_secure` (statement) | elaborates |
-| BB84's `post_secure` claim and the pipeline | `plans/post_secure.repro.lean.txt` | **blocked** by ac-lang finding Q2 |
+| `post_secure`, the pipeline `bb84`, `bb84_secure_of` | in `Specs.lean` | **elaborate; `bb84_secure_of` proved** (BB84 is secure if `qlayer_secure` and `post_secure` are) |
 | the two quantum-information assumptions, `bb84_secure` | — | **not started**: how to state them is open (below) |
 
 ## Decisions (user, 2026-11-04)
@@ -34,8 +34,8 @@ discharge it only in phase Q.
 
 ## Pending
 
-- ac-lang finding Q2 (conditional calls in hybrid bodies) blocks the simulator of `post_secure`.
-- Hybrid-world proofs: `Resource.Hom` between generated hybrid worlds, with a normaliser; the state map
+- (ac-lang Q2 is fixed; `plans/post_secure.repro.lean.txt` is kept only as history and can go.)
+- Hybrid-world proofs (plan and probes: `../ac-quantum/plans/hybrid-proofs.md`; the nesting is not the problem, a `cc`-normal-form theorem for hybrid leaves is missing): `Resource.Hom` between generated hybrid worlds, with a normaliser; the state map
   alone is between nested `toRes.State` types, and every port's step runs through the whole composite
   (probe: `ACQuantum/plans`, report M5). A tool for resources with one quantum cell is the missing piece.
 
