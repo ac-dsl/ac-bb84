@@ -1,0 +1,60 @@
+import ACBB84.Specs
+import ACHelpers
+open AcSpec ACLang ACQuantum ACQuantum.BB84 CategoryTheory MonoidalCategory ACBB84
+set_option pp.deepTerms false
+set_option pp.maxSteps 6000
+noncomputable section
+
+variable (n : ℕ)
+
+abbrev TsI (n : ℕ) : List (RegTy QSys) :=
+  [RegTy.of (Option (Bits n × Bits n)), RegTy.of Bool, RegTy.of Bool, RegTy.of Bool]
+abbrev TsR : List (RegTy QSys) := [RegTy.of Bool, RegTy.of Bool, RegTy.of Bool, RegTy.of Bool]
+
+/-- the wire of the real channel, from the ideal's classical fields -/
+def wireOf (n : ℕ) : Vals (TsI n) → (𝟙_ QSys ⟶ Qubits n)
+  | (some (x, θ), false, _, _, _) => prepBB84 x θ
+  | _ => vacuum n
+
+/-- the map of states: ideal `QMEAS` to real `QCHAN` -/
+def hcc (n : ℕ) : ctx (regs (TsI n) ++ [Qubits n]) ⟶ ctx (regs TsR ++ [Qubits n, Qubits n]) :=
+  cc [] [Qubits n] [] [Qubits n, Qubits n] (TsI n) TsR
+    (fun v => (v.1.isSome, v.2.1, v.2.2.1, v.2.2.2.1, ⟨⟩))
+    (fun v => intro [] [Qubits n] (wireOf n v))
+
+def padL (S : QSys) : ((𝟙_ QSys ⊗ 𝟙_ QSys) ⊗ S) ⟶ S := 𝟙 _ ⊗≫ 𝟙 _
+def padR (T : QSys) : T ⟶ (((𝟙_ QSys ⊗ 𝟙_ QSys ⊗ 𝟙_ QSys) ⊗ 𝟙_ QSys) ⊗ T) := 𝟙 _ ⊗≫ 𝟙 _
+
+
+def restrictLIso {P P' : AC.Interface QSys} {R S : AC.Resource (P ⊕ᵢ P')} (h : AC.Resource.Iso R S) :
+    AC.Resource.Iso R.restrictL S.restrictL where
+  e := h.e
+  init := h.init
+  step i := h.step (.inl i)
+unseal QMEAS QCHAN qlayer qlayer.alice qlayer.bob qlayer_secure.sim QMEAS.res QCHAN.res qlayer.alice.handle_A_Prepare QMEAS.handle_A_Prepare in
+#count_heartbeats in
+theorem ql : (qlayer_secure.statement n) := by
+  refine AC.Secure.available_of_equiv (AC.secure_of_equiv _ ?_) ?_
+  · refine AC.equiv_of_hom (R := _) (R' := _) rfl rfl ?_
+    refine { h := padL (ctx (regs (TsI n) ++ [Qubits n])) ≫ hcc n ≫ padR (ctx (regs TsR ++ [Qubits n, Qubits n])), init := ?init, step := fun i => ?step }
+    case step =>
+      rcases i with (val | _) | _
+      · rcases val with ⟨⟩
+        ac_unfold [qlayer, QMEAS, QCHAN, qlayer.alice.«answer_A_Prepare»]
+        dsimp only
+        simp only [eqToHom_refl, Category.id_comp, Category.comp_id]
+        simp only [id_eq, AC.run_pass, AC.run_embedL]
+        rw [AC.run_iso' (restrictLIso (AC.attachRelayIso _ _))]
+        simp only [qlayer.alice.answer_A_Prepare, QCode.answerH, QCode.outH, qlayer.alice.handle_A_Prepare, QCode.toProg, AC.run_precomp, ACLang.run_callAt, ACLang.run_caseAt, readAll_nil, QCHAN.step_A_Send]
+        erw [QMEAS.step_A_Prepare]
+        simp only [QCode.answerH, QCode.outH, QMEAS.handle_A_Prepare, hcc, cc, QCode.toProg, AC.eval_precomp, ACLang.eval_caseAt]
+        erw [AC.run_precomp, ACLang.run_caseAt]
+        simp only [MonoidalCategory.whiskerLeft_comp, Category.assoc, AC.Register.whiskerLeft_case, AC.Register.comp_case, AC.Register.case_comp]
+        trace_state
+        sorry
+      all_goals sorry
+    all_goals sorry
+  · sorry
+
+
+end
