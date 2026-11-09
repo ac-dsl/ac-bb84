@@ -1,0 +1,65 @@
+import ACBB84.Specs
+import ACHelpers
+open AcSpec ACLang ACQuantum ACQuantum.BB84 CategoryTheory MonoidalCategory ACBB84
+set_option pp.deepTerms false
+set_option pp.maxSteps 6000
+noncomputable section
+
+variable (n : ℕ)
+
+abbrev TsI (n : ℕ) : List (RegTy QSys) :=
+  [RegTy.of (Option (Bits n × Bits n)), RegTy.of Bool, RegTy.of Bool, RegTy.of Bool]
+abbrev TsR : List (RegTy QSys) := [RegTy.of Bool, RegTy.of Bool, RegTy.of Bool, RegTy.of Bool]
+
+/-- the wire of the real channel, from the ideal's classical fields -/
+def wireOf (n : ℕ) : Vals (TsI n) → (𝟙_ QSys ⟶ Qubits n)
+  | (some (x, θ), false, _, _, _) => prepBB84 x θ
+  | _ => vacuum n
+
+/-- the map of states: ideal `QMEAS` to real `QCHAN` -/
+def hcc (n : ℕ) : ctx (regs (TsI n) ++ [Qubits n]) ⟶ ctx (regs TsR ++ [Qubits n, Qubits n]) :=
+  cc [] [Qubits n] [] [Qubits n, Qubits n] (TsI n) TsR
+    (fun v => (v.1.isSome || v.2.1, v.2.1, v.2.2.1, v.2.2.2.1, ⟨⟩))
+    (fun v => intro [] [Qubits n] (wireOf n v))
+
+def padL (S : QSys) : ((𝟙_ QSys ⊗ 𝟙_ QSys) ⊗ S) ⟶ S := 𝟙 _ ⊗≫ 𝟙 _
+def padR2 (T : QSys) : T ⟶ (𝟙_ QSys ⊗ (𝟙_ QSys ⊗ T)) := 𝟙 _ ⊗≫ 𝟙 _
+def padR (T : QSys) : T ⟶ (((𝟙_ QSys ⊗ 𝟙_ QSys ⊗ 𝟙_ QSys) ⊗ 𝟙_ QSys) ⊗ T) := 𝟙 _ ⊗≫ 𝟙 _
+
+
+
+unseal qlayer.bob qlayer.alice qlayer_secure.sim QMEAS.res QCHAN.res in
+theorem bobS (n : ℕ) : (qlayer.bob n).State = 𝟙_ QSys := rfl
+unseal qlayer.alice in
+theorem aliceS (n : ℕ) : (qlayer.alice n).State = 𝟙_ QSys := rfl
+unseal qlayer_secure.sim in
+theorem simS (n : ℕ) : (qlayer_secure.sim n).State = 𝟙_ QSys := rfl
+unseal QMEAS.res in
+theorem qmeasS (n : ℕ) : (QMEAS.res n).State = ctx (regs (TsI n) ++ [Qubits n]) := rfl
+unseal QCHAN.res in
+theorem qchanS (n : ℕ) : (QCHAN.res n).State = ctx (regs TsR ++ [Qubits n, Qubits n]) := rfl
+
+def restrictLIso {P P' : AC.Interface QSys} {R S : AC.Resource (P ⊕ᵢ P')} (h : AC.Resource.Iso R S) :
+    AC.Resource.Iso R.restrictL S.restrictL where
+  e := h.e
+  init := h.init
+  step i := h.step (.inl i)
+unseal QMEAS QCHAN qlayer qlayer.alice qlayer.bob qlayer_secure.sim QMEAS.res QCHAN.res qlayer.alice.handle_A_Prepare QMEAS.handle_A_Prepare QCHAN.handle_A_Send in
+#count_heartbeats in
+theorem ql : (qlayer_secure.statement n) := by
+  refine AC.Secure.available_of_equiv (AC.secure_of_equiv _ ?_) ?_
+  · refine AC.equiv_of_hom (R := _) (R' := _) rfl rfl ?_
+    rw [AC.toRes_comp, AC.toRes_comp]
+    refine AC.Resource.Hom.ofLeaves (C := QSys) ?HL ?HE ?hh
+    case HL =>
+      refine AC.Resource.Hom.ofWrap _ _ _ { f := fun x => match x with | .inl a => .inl a | .inr b => .inr b, hIn := fun j => by rcases j with j | j <;> rfl, hOut := fun j => by rcases j with j | j <;> rfl } (fun j => by rcases j with j | j <;> rfl) ?H
+      case H =>
+        refine AC.Resource.Hom.ofPar _ _ _ ?HA ?HB ?hhP
+        case HA =>
+          refine { h := padL (ctx (regs (TsI n) ++ [Qubits n])) ≫ hcc n ≫ padR2 (ctx (regs TsR ++ [Qubits n, Qubits n])), init := sorry, step := fun j => ?_ }
+          rcases j with ⟨⟩
+          simp only [AC.restrictL_step, AC.Resource.restrict_step, AC.attach_step, AC.run_pass, eqToHom_refl, Category.id_comp, Category.comp_id, id_eq, qmeasS, qchanS]
+          trace_state
+          sorry
+        all_goals sorry
+    all_goals sorry
