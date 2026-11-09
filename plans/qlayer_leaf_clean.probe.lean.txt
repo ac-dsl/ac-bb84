@@ -1,0 +1,65 @@
+import ACBB84.Specs
+import ACHelpers
+open AcSpec ACLang ACQuantum ACQuantum.BB84 CategoryTheory MonoidalCategory ACBB84
+set_option pp.deepTerms false
+set_option pp.maxSteps 4000
+noncomputable section
+
+abbrev TsI (n : ℕ) : List (RegTy QSys) :=
+  [RegTy.of (Option (Bits n × Bits n)), RegTy.of Bool, RegTy.of Bool, RegTy.of Bool]
+abbrev TsR : List (RegTy QSys) := [RegTy.of Bool, RegTy.of Bool, RegTy.of Bool, RegTy.of Bool]
+
+def wireOf (n : ℕ) : Vals (TsI n) → (𝟙_ QSys ⟶ Qubits n)
+  | (some (x, θ), false, _, _, _) => prepBB84 x θ
+  | _ => vacuum n
+
+def hcc (n : ℕ) : ctx (regs (TsI n) ++ [Qubits n]) ⟶ ctx (regs TsR ++ [Qubits n, Qubits n]) :=
+  cc [] [Qubits n] [] [Qubits n, Qubits n] (TsI n) TsR
+    (fun v => (v.1.isSome || v.2.1, v.2.1, v.2.2.1, v.2.2.2.1, ⟨⟩))
+    (fun v => intro [] [Qubits n] (wireOf n v))
+
+/-- the alice relabelling's inverse, on `QMEAS`'s honest ports -/
+@[reducible] noncomputable def mH (n : ℕ) : AC.Relabel (QMEAS.H n).iface ((QMEAS.A n).iface ⊕ᵢ (QMEAS.B n).iface) :=
+  { f := fun x => match x with | .inl a => .inl a | .inr b => .inr b,
+    hIn := fun j => by rcases j with j | j <;> rfl, hOut := fun j => by rcases j with j | j <;> rfl }
+
+def padL (S : QSys) : ((𝟙_ QSys ⊗ 𝟙_ QSys) ⊗ S) ⟶ S := 𝟙 _ ⊗≫ 𝟙 _
+def padR2 (T : QSys) : T ⟶ (𝟙_ QSys ⊗ (𝟙_ QSys ⊗ T)) := 𝟙 _ ⊗≫ 𝟙 _
+
+variable (n : ℕ)
+#count_heartbeats in
+theorem ql : (qlayer_secure.statement n) := by
+  refine AC.Secure.available_of_equiv (AC.secure_of_equiv _ ?_) ?_
+  · refine AC.equiv_of_hom (R := _) (R' := _) rfl rfl ?_
+    rw [AC.toRes_comp, AC.toRes_comp]
+    refine AC.Resource.Hom.ofLeaves (C := QSys) ?HL ?HE ?hh
+    case HL =>
+      rw [qlayer]
+      refine AC.Resource.Hom.ofWrap _ _ _ (mH n) (fun j => by rcases j with j | j <;> rfl) ?H
+      case H =>
+        refine AC.Resource.Hom.ofPar _ _ _ ?HA ?HB ?hhP
+        case HA =>
+          refine (((AC.carryUnitIso _ _ (λ_ (𝟙_ QSys)) _).restrict (mH n)).restrictL.toHom.comp ?leafA).comp
+            (AC.carryUnitIso _ _ (Iso.refl _) _).symm.toHom
+          case leafA =>
+            refine { h := hcc n ≫ (λ_ _).inv, init := sorry, step := fun j => ?_ }
+            rcases j with ⟨⟩
+            simp only [AC.restrictL_step, AC.Resource.restrict_step, AC.toRes_step, AC.toConv_answer, AC.Prog.eval_ret,
+              eqToHom_refl, Category.id_comp, Category.comp_id, id_whiskerRight, AC.attach_step]
+            dsimp only [AC.Resource.restrict_State]
+            rw [eval_answerH, run_answerH, eval_caseAt, run_caseAt]
+            simp only [Category.assoc, AC.Register.case_comp, AC.Register.comp_case]
+            refine case_eq_of_maps (X := Bits n × Bits n) _ _ _ _ (𝟙 _) (hcc n ≫ (λ_ _).inv) ?hf ?hg
+            case hf =>
+              simp only [join, split, appendIso, Iso.symm_hom, Iso.symm_inv, Iso.trans_hom, Iso.trans_inv,
+                MonoidalCategory.whiskerLeftIso_hom, MonoidalCategory.whiskerLeftIso_inv, MonoidalCategory.tensorHom_def]
+              dsimp only [regs, List.nil_append, List.cons_append, ctx_cons, ctx_nil, AC.Resource.restrict_State]
+              monoidal
+            case hg =>
+              intro q
+              trace_state
+              sorry
+            sorry
+        all_goals sorry
+    all_goals sorry
+  · sorry
