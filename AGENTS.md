@@ -13,6 +13,7 @@ reported in `../ac-quantum/plans/REPORT.md`.
 | `ACBB84/Toys/T2.lean` | conjugate coding | proved (same basis: the bit; other basis: a fair coin) |
 | `ACBB84/Toys/T3.lean` | intercept-and-resend, one qubit | proved (`guessed`, `missed`: error ½ when the basis is missed, so ¼ overall) |
 | `ACBB84/Specs.lean` | BB84: `KEY`, `QCHAN`, `AUTH`, `AUTHR`, `QMEAS`, blockers, protocols `qlayer` and `post`, claim `qlayer_secure` (statement) | elaborates |
+| `ACBB84/Proofs/QLayer.lean` | `qlayer_secure` | **proved** (2026-11-10, ≈131k heartbeats, standard axioms): one leaf per party (`hom_attach_of_ports` for Alice and Bob, `attach_hom_of_ports` for Eve), every leaf's map of states through one map `M`; availability one converter simulation (the claim's adapter is a relay) |
 | `post_secure`, the pipeline `bb84`, `bb84_secure_of` | in `Specs.lean` | **elaborate; `bb84_secure_of` proved** (BB84 is secure if `qlayer_secure` and `post_secure` are) |
 | the two quantum-information assumptions, `bb84_secure` | — | **not started**: how to state them is open (below) |
 
@@ -35,9 +36,12 @@ discharge it only in phase Q.
 ## Pending
 
 - (ac-lang Q2 is fixed; `plans/post_secure.repro.lean.txt` is kept only as history and can go.)
-- Hybrid-world proofs (plan and probes: `../ac-quantum/plans/hybrid-proofs.md`; the nesting is not the problem, a `cc`-normal-form theorem for hybrid leaves is missing): `Resource.Hom` between generated hybrid worlds, with a normaliser; the state map
-  alone is between nested `toRes.State` types, and every port's step runs through the whole composite
-  (probe: `ACQuantum/plans`, report M5). A tool for resources with one quantum cell is the missing piece.
+- Hybrid-world proofs: the route is settled and works (`Proofs/QLayer.lean`; notes in
+  `../ac-quantum/plans/hybrid-proofs.md`). Next: `qotp_secure` (T1), then `post_secure`, whose adapter fans one `Flush`
+  out to three components (classical code, not a relay: its availability needs reads cancelled through call frames,
+  or no registers for `Unit` at classical ports). Eve's leaf theorem covers simulators without fields only.
+- The adversary leaf splits each port on every field it could read (14 cases, ~2.5k each); splitting on the guards
+  would roughly halve its 42k.
 
 ## Checking work
 

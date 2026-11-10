@@ -1,9 +1,24 @@
--- Gate B probe (2026-11-10): qlayer_secure with every leaf, both coherence equations; availability still sorry.
--- Run: lake env lean on a copy named .lean.
+/-
+# The quantum layer of BB84 is secure (`qlayer_secure`)
+
+The real world (Alice and Bob on the insecure channel `QCHAN`) simulates the ideal one (`QMEAS`, Eve's attacks
+through `sim`). The simulation is assembled from one leaf per party (`ACHelpers.Core.Leaves`): Alice's and Bob's by
+`hom_attach_of_ports`, Eve's by `attach_hom_of_ports` (ac-helpers `Target.Leaf`, `Target.LeafE`), each closed port by
+port on the substituted code (`QCode.interp`) with the positional laws of `Target.QNorm`. Every leaf maps states by
+one map `M`: the ideal resource's fields to the channel's (`F`: something was sent if Alice prepared or Eve took),
+and its quantum fields to the channel's, the wire prepared in front (`Φ`: Alice's qubits if she prepared and Eve did
+not take them, the vacuum otherwise). The two coherence equations between the leaves are then coherence around `M`.
+
+Availability is one converter simulation: the claim's adapter is a relay (one benign question, `Flush`), so `sim`
+after the channel's blocker reads the same register as the ideal blocker.
+-/
 import ACBB84.Specs
 import ACHelpers
-open AcSpec ACLang ACQuantum ACQuantum.BB84 CategoryTheory MonoidalCategory ACBB84
-set_option pp.proofs false
+
+open AcSpec ACLang ACQuantum ACQuantum.BB84 CategoryTheory MonoidalCategory
+
+namespace ACBB84.QLayer
+
 noncomputable section
 
 /-- the real channel's wire, from what Alice prepared and whether Eve took it -/
@@ -27,7 +42,6 @@ abbrev R₁ := (QMEAS.hres n).restrictL.restrictL
 abbrev X := (QCHAN.hres n).restrictL.restrictL
 abbrev FA : Vals (QMEAS.Fields n) → Vals qlayer.alice.Fields × Vals (QCHAN.Fields n) := fun v => (⟨⟩, F n v)
 
-#count_heartbeats in
 def leafA : AC.Resource.Hom (R₁ n).res (AC.attach (qlayer.alice n) (X n).res) := by
   refine hom_attach_of_ports (R₁ n) (qlayer.alice.hconv n) (X n) (FA n) (Φ n) ?init ?port
   case init =>
@@ -55,7 +69,6 @@ def leafA : AC.Resource.Hom (R₁ n).res (AC.attach (qlayer.alice n) (X n).res) 
       rw [askInIso_nil, askOutIso_nil] <;>
       simp only [eqToHom_refl, Category.id_comp, dropAt_cons, intro_whiskerLeft_assoc, intro_dropAt_assoc]
 
-#count_heartbeats in
 def isoIdeal : AC.Resource.Iso ((AC.Resource.relabel (mH n) (QMEAS n).toRes.restrictL).restrictL) (R₁ n).res where
   e := Iso.refl _
   init := Category.comp_id _
@@ -69,7 +82,6 @@ abbrev R₁B := (QMEAS.hres n).restrictL.restrictR
 abbrev XB := (QCHAN.hres n).restrictL.restrictR
 abbrev FB : Vals (QMEAS.Fields n) → Vals qlayer.bob.Fields × Vals (QCHAN.Fields n) := fun v => (⟨⟩, F n v)
 
-#count_heartbeats in
 def leafB : AC.Resource.Hom (R₁B n).res (AC.attach (qlayer.bob n) (XB n).res) := by
   refine hom_attach_of_ports (R₁B n) (qlayer.bob.hconv n) (XB n) (FB n) (Φ n) ?init ?port
   case init =>
@@ -120,8 +132,8 @@ theorem simE_handle (t) : (qlayer_secure.sim.hconv n).handle t = match t with
   cases t <;> rfl
 
 /-- The port equations of the quantum layer's leaves: substitute, reindex, then put the preparations last. -/
-syntax "qlayer_port" "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
-macro_rules
+local syntax "qlayer_port" "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
+local macro_rules
   | `(tactic| qlayer_port [$ls,*]) => `(tactic| (
   simp only [$ls,*, Bool.not_false, Bool.not_true, Bool.or_false, Bool.or_true, Bool.and_false, Bool.and_true,
     Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.askI,
@@ -136,7 +148,6 @@ macro_rules
     whiskerLeft_intro_toFront, mapAt_nil, whisker_exchange_assoc, whiskerLeft_eval_caseAt, AC.eval_precomp,
     Category.id_comp, AC.Prog.eval_ret]))
 
-#count_heartbeats in
 def leafE : AC.Resource.Hom (AC.attach (qlayer_secure.sim.hconv n).conv (XE n).res) (R₂E n).res := by
   refine attach_hom_of_ports (qlayer_secure.sim.hconv n) (XE n) (R₂E n) rfl rfl (FE n) (ΦE n) ?init ?port
   case init =>
@@ -171,7 +182,6 @@ def M : ctx (regs (QMEAS.Fields n) ++ᶜ QMEAS.QFields n) ⟶ ctx (regs (QCHAN.F
   (readAll (P := AC.Interface.empty) [] (QMEAS.QFields n) (QMEAS.Fields n) fun v =>
     .ret (Φ n v ≫ writeAll [] (QCHAN.QFields n) (QCHAN.Fields n) (F n v))).eval
 
-#count_heartbeats in
 theorem leafA_h : (leafA n).h = M n ≫ (λ_ _).inv := by
   show leafMap _ _ _ _ _ _ = _
   rw [leafMap, M, eval_readAll_comp]
@@ -179,7 +189,6 @@ theorem leafA_h : (leafA n).h = M n ≫ (λ_ _).inv := by
   simp only [FA, writeAll_nil, id_tensorHom, join, appendIso, Iso.symm_inv, Iso.symm_hom, Category.assoc]
   rw [leftUnitor_inv_naturality]
 
-#count_heartbeats in
 theorem leafB_h : (leafB n).h = M n ≫ (λ_ _).inv := by
   show leafMap _ _ _ _ _ _ = _
   rw [leafMap, M, eval_readAll_comp]
@@ -187,7 +196,6 @@ theorem leafB_h : (leafB n).h = M n ≫ (λ_ _).inv := by
   simp only [FB, writeAll_nil, id_tensorHom, join, appendIso, Iso.symm_inv, Iso.symm_hom, Category.assoc]
   rw [leftUnitor_inv_naturality]
 
-#count_heartbeats in
 theorem leafE_h : (leafE n).h = (λ_ _).hom ≫ M n := by
   show leafMapE _ _ _ _ _ _ = _
   rw [leafMapE, eval_answerH, M]
@@ -199,9 +207,45 @@ theorem leafE_h : (leafE n).h = (λ_ _).hom ≫ M n := by
     monoidal
   exact this
 
+/-- An empty state is the unit, by reduction. -/
 theorem unit_ctx : ctx (regs ([] : List (RegTy QSys)) ++ᶜ []) = 𝟙_ QSys := rfl
 
-theorem ql : (qlayer_secure.statement n) := by
+/-- **Nobody attacking, the quantum layer is the ideal one blocked**: `sim` after the channel's blocker, adapted, is
+the ideal resource's blocker. -/
+theorem qlayer_available : ((qlayer_secure.sim n).comp
+      (AC.Converter.relay { f := id, hIn := fun _ => rfl, hOut := fun _ => rfl })).comp
+      ((forward n).comp (qlayer_secure.zeta n)) ≈ forwardM n := by
+  rw [qlayer_secure.zeta, qlayer_secure.adapter]
+  refine AC.Converter.Hom.equiv
+    ⟨(((λ_ _).hom ▷ _) ▷ _) ≫ ((λ_ _).hom ▷ _) ≫ (λ_ _).hom ≫ (λ_ _).hom, ?init, fun R j => ?_⟩
+  case init => exact (AC.Affine.discard_unique _).trans (AC.Affine.discard_unique _).symm
+  cases j
+  ac_unfold
+  simp only [QCode.answerC, forwardM.handle_out_Flush_eq, QCode.out, QCode.toProg, readAll_nil]
+  simp only [AC.run, callAt, caseAt, AC.Prog.precomp, AC.attach, AC.Converter.relay, QCode.answerC,
+    forward.handle_out_Flush_eq, QCode.out, QCode.toProg, readAll_nil, qlayer_secure.sim, HConv.conv,
+    qlayer_secure.sim.hconv, qlayer_secure.sim.handle_qc_E_Pass_eq, QCode.answerH, QCode.outH, AC.Converter.comp,
+    AC.subst, Category.assoc, id_eq, AC.Prog.whiskerLeft, AC.Prog.comp, QCode.writeC, QCode.readC,
+    QCode.finishH, QCode.finish, AC.Prog.eval_ret]
+  dsimp only [forward.Fields, forward.QFields, forwardM.Fields, forwardM.QFields, qlayer_secure.sim.Fields,
+    qlayer_secure.sim.QFields]
+  simp only [writeAll_nil, Iso.refl_hom, Iso.refl_inv, eqToHom_refl, braiding_tensorUnit_left,
+    braiding_tensorUnit_right, join, appendIso, assocJoin, split, Iso.symm_hom, Iso.symm_inv, Iso.trans_hom,
+    Iso.trans_inv, whiskerRightIso_hom, MonoidalCategory.whiskerLeftIso_hom, intro_nil, Category.id_comp,
+    Category.comp_id, MonoidalCategory.whiskerLeft_id, id_whiskerRight, comp_whiskerRight,
+    MonoidalCategory.whiskerLeft_comp, Category.assoc, AC.Register.comp_case, AC.Register.case_comp,
+    AC.Register.whiskerLeft_case]
+  refine case_eq_of_maps _ _ _ _ ((λ_ _).hom ≫ (λ_ _).hom) (_ ◁ ((λ_ _).hom ▷ _ ≫ (λ_ _).hom)) ?hf fun x => ?hg
+  case hf => monoidal
+  case hg =>
+    simp only [MonoidalCategory.tensorHom_def, Category.assoc, Iso.symm_symm_eq, MonoidalCategory.whiskerLeftIso_inv,
+      MonoidalCategory.whiskerLeftIso_hom, whiskerRightIso_hom, whiskerRightIso_inv, Iso.symm_inv, Iso.symm_hom,
+      Iso.trans_hom, Iso.trans_inv]
+    monoidal
+
+/-- **The quantum layer is secure**: from the insecure quantum channel, Alice preparing and Bob measuring construct
+the ideal quantum layer, Eve's attacks simulated by `sim`, with error `0`; nobody attacking, they are available. -/
+theorem qlayer_secure_holds : qlayer_secure.statement n := by
   refine AC.Secure.available_of_equiv (AC.secure_of_equiv _ ?_) ?_
   · refine AC.equiv_of_hom (R := _) (R' := _) rfl rfl ?_
     rw [AC.toRes_comp, AC.toRes_comp, qlayer]
@@ -293,5 +337,8 @@ theorem ql : (qlayer_secure.statement n) := by
         MonoidalCategory.whiskerLeftIso_inv, Category.assoc, Category.id_comp, Category.comp_id,
         MonoidalCategory.whiskerLeft_id, id_whiskerRight]
       monoidal
-  · trace_state
-    sorry
+  · exact qlayer_available n
+
+end
+
+end ACBB84.QLayer
