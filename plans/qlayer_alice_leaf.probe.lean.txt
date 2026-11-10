@@ -1,0 +1,91 @@
+-- Gate A' probe (2026-11-09): alice's leaf of qlayer_secure, closed by the general theorems.
+-- leafA (init + Prepare port, every valuation): 16,339 heartbeats; isoIdeal 1,008; the claim with the leaf
+-- plugged in 1,676 (other leaves still sorry). No erw, no unseal; generated handler and init bodies are opened
+-- to QCode with the unfold tactic. Run: lake env lean on a copy named .lean.
+import ACBB84.Specs
+import ACHelpers
+open AcSpec ACLang ACQuantum ACQuantum.BB84 CategoryTheory MonoidalCategory ACBB84
+set_option pp.proofs false
+noncomputable section
+
+/-- the wire of the real channel, from the ideal's classical fields -/
+def wireOf (n : ℕ) : Vals (QMEAS.Fields n) → (𝟙_ QSys ⟶ Qubits n)
+  | (some (x, θ), false, _, _, _) => prepBB84 x θ
+  | _ => vacuum n
+
+@[reducible] noncomputable def mH (n : ℕ) : AC.Relabel (QMEAS.H n).iface ((QMEAS.A n).iface ⊕ᵢ (QMEAS.B n).iface) :=
+  { f := fun x => match x with | .inl a => .inl a | .inr b => .inr b,
+    hIn := fun j => by rcases j with j | j <;> rfl, hOut := fun j => by rcases j with j | j <;> rfl }
+
+variable (n : ℕ)
+
+abbrev R₁ := (QMEAS.hres n).restrictL.restrictL
+abbrev X := (QCHAN.hres n).restrictL.restrictL
+abbrev F : Vals (QMEAS.Fields n) → Vals qlayer.alice.Fields × Vals (QCHAN.Fields n) :=
+  fun v => (⟨⟩, (v.1.isSome || v.2.1, v.2.1, v.2.2.1, v.2.2.2.1, ⟨⟩))
+abbrev Φ : Vals (QMEAS.Fields n) → (ctx (QMEAS.QFields n) ⟶ ctx (qlayer.alice.QFields ++ᶜ QCHAN.QFields n)) :=
+  fun v => intro [] (QMEAS.QFields n) (wireOf n v)
+
+def leafA : AC.Resource.Hom (R₁ n).res (AC.attach (qlayer.alice n) (X n).res) := by
+  refine hom_attach_of_ports (R₁ n) (qlayer.alice.hconv n) (X n) (F n) (Φ n) ?init ?port
+  case init =>
+    simp only [R₁, X, HRes.restrictL, QMEAS.hres, QCHAN.hres, qlayer.alice.hconv, AC.attach, HConv.conv,
+      HRes.res, leafMap]
+    unfold QMEAS.init QCHAN.init qlayer.alice.init
+    simp only [QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, Category.assoc, writeAll_eval_readAll,
+      writeAll_nil, Φ, F, wireOf, intro_cons, intro_whiskerLeft_assoc, join, Iso.symm_inv, appendIso,
+      id_tensorHom, id_whiskerRight, Category.comp_id, MonoidalCategory.whiskerLeft_comp,
+      Option.isSome_none, Bool.or_false, Iso.symm_hom]
+    monoidal
+  case port =>
+    intro j q u
+    cases j
+    obtain ⟨⟨x, θ⟩, ⟨⟩⟩ := q
+    obtain ⟨p, t, r, m, ⟨⟩⟩ := u
+    simp only [R₁, X, Φ, HRes.restrictL, QMEAS.hres, QCHAN.hres, qlayer.alice.hconv]
+    unfold QMEAS.handle_A_Prepare qlayer.alice.handle_A_Prepare QCHAN.handle_A_Send
+    rcases p with _ | ⟨x', θ'⟩ <;> cases t <;>
+      simp only [Option.isNone_none, Option.isNone_some, Option.isSome_none, Option.isSome_some,
+        Bool.or_false, Bool.or_true, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, wireOf, QCode.interp,
+        QCode.askI, QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.bind, QCode.toProg,
+        AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil,
+        leafFinR_eq, Category.assoc] <;>
+      rw [askInIso_nil, askOutIso_nil] <;>
+      simp only [eqToHom_refl, Category.id_comp, dropAt_cons, intro_whiskerLeft_assoc, intro_dropAt_assoc]
+
+#count_heartbeats in
+def isoIdeal : AC.Resource.Iso ((AC.Resource.relabel (mH n) (QMEAS n).toRes.restrictL).restrictL) (R₁ n).res where
+  e := Iso.refl _
+  init := Category.comp_id _
+  step j := by
+    cases j
+    simp only [Iso.refl_hom, MonoidalCategory.whiskerLeft_id, Category.comp_id, Category.id_comp,
+      eqToHom_refl, id_whiskerRight]
+    rfl
+
+#count_heartbeats in
+theorem ql : (qlayer_secure.statement n) := by
+  refine AC.Secure.available_of_equiv (AC.secure_of_equiv _ ?_) ?_
+  · refine AC.equiv_of_hom (R := _) (R' := _) rfl rfl ?_
+    rw [AC.toRes_comp, AC.toRes_comp]
+    refine AC.Resource.Hom.ofLeaves (C := QSys) ?HL ?HE ?hh
+    case HL =>
+      rw [qlayer]
+      refine AC.Resource.Hom.ofWrap _ _ _ (mH n) (fun j => by rcases j with j | j <;> rfl) ?H
+      case H =>
+        refine AC.Resource.Hom.ofPar _ _ _ ?HA ?HB ?hhP
+        case HA =>
+          refine (((AC.carryUnitIso _ _ (λ_ (𝟙_ QSys)) _).relabel (mH n)).restrictL.toHom.comp ?leafA).comp
+            ((AC.carryUnitIso _ _ (Iso.refl _) _).trans (AC.attachUnitIso _ (Iso.refl _) _)).symm.toHom
+          case leafA =>
+            refine (AC.Resource.Iso.toHom (isoIdeal n)).comp ((leafA n).comp ?rest)
+            refine (AC.Resource.Iso.under (qlayer.alice n) ?iso).toHom.comp
+              (AC.attachUnitIso (qlayer.alice n) (Iso.refl (qlayer.alice n).State) _).toHom
+            refine ⟨Iso.refl _, Category.comp_id _, fun j => ?_⟩
+            cases j
+            simp only [Iso.refl_hom, MonoidalCategory.whiskerLeft_id, Category.comp_id, Category.id_comp,
+              eqToHom_refl, id_whiskerRight]
+            rfl
+        all_goals sorry
+    all_goals sorry
+  all_goals sorry
