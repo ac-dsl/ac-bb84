@@ -1,7 +1,7 @@
 -- Gate A' probe (2026-11-09): alice's leaf of qlayer_secure, closed by the general theorems.
--- leafA (init + Prepare port, every valuation): 16,339 heartbeats; isoIdeal 1,008; the claim with the leaf
--- plugged in 1,676 (other leaves still sorry). No erw, no unseal; generated handler and init bodies are opened
--- to QCode with the unfold tactic. Run: lake env lean on a copy named .lean.
+-- leafA (init + Prepare port, every valuation): 17,537 heartbeats; isoIdeal 1,008; the claim with the leaf
+-- plugged in 1,676 (other leaves still sorry). No erw, no unseal, no unfold: generated handler and init bodies are opened
+-- to QCode by their equations (N.handle_*_eq, N.init_eq). Run: lake env lean on a copy named .lean.
 import ACBB84.Specs
 import ACHelpers
 open AcSpec ACLang ACQuantum ACQuantum.BB84 CategoryTheory MonoidalCategory ACBB84
@@ -29,11 +29,11 @@ abbrev Φ : Vals (QMEAS.Fields n) → (ctx (QMEAS.QFields n) ⟶ ctx (qlayer.ali
 def leafA : AC.Resource.Hom (R₁ n).res (AC.attach (qlayer.alice n) (X n).res) := by
   refine hom_attach_of_ports (R₁ n) (qlayer.alice.hconv n) (X n) (F n) (Φ n) ?init ?port
   case init =>
-    simp only [R₁, X, HRes.restrictL, QMEAS.hres, QCHAN.hres, qlayer.alice.hconv, AC.attach, HConv.conv,
+    simp only [R₁, X, HRes.restrictL, QMEAS.hres, QCHAN.hres, qlayer.alice.hconv, HConv.conv,
       HRes.res, leafMap]
-    unfold QMEAS.init QCHAN.init qlayer.alice.init
+    rw [QMEAS.init_eq, QCHAN.init_eq, qlayer.alice.init_eq]
     simp only [QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, Category.assoc, writeAll_eval_readAll,
-      writeAll_nil, Φ, F, wireOf, intro_cons, intro_whiskerLeft_assoc, join, Iso.symm_inv, appendIso,
+      writeAll_nil, Φ, wireOf, intro_cons, intro_whiskerLeft_assoc, join, Iso.symm_inv, appendIso,
       id_tensorHom, id_whiskerRight, Category.comp_id, MonoidalCategory.whiskerLeft_comp,
       Option.isSome_none, Bool.or_false, Iso.symm_hom]
     monoidal
@@ -43,13 +43,13 @@ def leafA : AC.Resource.Hom (R₁ n).res (AC.attach (qlayer.alice n) (X n).res) 
     obtain ⟨⟨x, θ⟩, ⟨⟩⟩ := q
     obtain ⟨p, t, r, m, ⟨⟩⟩ := u
     simp only [R₁, X, Φ, HRes.restrictL, QMEAS.hres, QCHAN.hres, qlayer.alice.hconv]
-    unfold QMEAS.handle_A_Prepare qlayer.alice.handle_A_Prepare QCHAN.handle_A_Send
+    rw [QMEAS.handle_A_Prepare_eq, qlayer.alice.handle_A_Prepare_eq, QCHAN.handle_A_Send_eq]
     rcases p with _ | ⟨x', θ'⟩ <;> cases t <;>
       simp only [Option.isNone_none, Option.isNone_some, Option.isSome_none, Option.isSome_some,
         Bool.or_false, Bool.or_true, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, wireOf, QCode.interp,
         QCode.askI, QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.bind, QCode.toProg,
         AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil,
-        leafFinR_eq, Category.assoc] <;>
+        leafFinR_eq] <;>
       rw [askInIso_nil, askOutIso_nil] <;>
       simp only [eqToHom_refl, Category.id_comp, dropAt_cons, intro_whiskerLeft_assoc, intro_dropAt_assoc]
 

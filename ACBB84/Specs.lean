@@ -249,11 +249,8 @@ resource QMEAS (n : ℕ) where
     drop q
     reply E.Done
   rule pass: on E.Pass requires not taken and not ready do
+    when prepared is none: reply E.Done
     drop inbox
-    when prepared is none:
-      fresh <- vacuum n
-      inbox := fresh
-      reply E.Done
     taken := true
     let (x, θ) := prepared value
     q <- prepBB84 x θ
