@@ -52,8 +52,9 @@ quantum-information results go upstream to physlib first and are consumed from t
 2. **Serfling** (classical): Hoeffding–Serfling for sampling without replacement, in Mathlib's probability. Removes
    the classical assumption. Self-contained; a Mathlib contribution.
 3. **The smooth-entropy toolkit** (physlib): generalized fidelity (Uhlmann, monotonicity under CPTP maps), the
-   purified distance (a metric, contractive, at least the trace distance: TL17 eqs. 3–4); then data processing,
-   the chain rule and Lemma 7 follow. Removes three assumptions; the base for 4 and 5.
+   purified distance (a metric, contractive, extensions at equal distance, at least the trace distance: TL17
+   eqs. 3–4); then data processing, the chain rule and Lemmas 7 and 10 follow. Removes four assumptions; the base
+   for 4 and 5.
 4. **Leftover hash lemma** (physlib): Renner's proof through the collision entropy (`H₂ ≥ H_min`), the
    two-universal family, and a Cauchy–Schwarz bound on the trace norm; then the smooth form (TL17 App. B).
 5. **Entropic uncertainty relation** (physlib): the deepest (Tomamichel's thesis, Cor. 7.4; TL17 App. A), through
