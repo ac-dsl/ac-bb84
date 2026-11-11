@@ -24,14 +24,38 @@ reported in `../ac-quantum/plans/REPORT.md`.
 - The old repository assumed `REALKEYS ~[eps] IDEALKEYS`, a statement about the protocol's own run:
   that is exactly what is not done here (`bb84_tl` is gone; `post_secure` takes its error as a parameter).
 
-## Open: how to state the assumptions
+## The assumptions (decided 2026-11-11, design in `../ac-quantum/plans/assumptions.md`)
 
-A min-entropy bound is a statement about a *state*, not a resource. Options, to decide with the user:
-(a) a "weak key" resource whose Eve face can only choose among distributions of min-entropy ≥ k, and
-the leftover hash lemma as a construction claim from it; (b) assumptions as Props about `MState`s with
-physlib's entropies (needs min-entropy and its smoothing, absent from physlib), used by a bridge lemma
-from states to the AC error (trace distance ≥ advantage); (c) leave `post_secure`'s ε a parameter and
-discharge it only in phase Q.
+`bb84_secure` is proved first from named assumptions, stated in physlib's vocabulary exactly as in Tomamichel &
+Leverrier (arXiv:1506.08458, the paper `Specs.lean` cites): sub-normalized states, purified-distance smoothing.
+They are hypotheses of the final theorem (never Lean `axiom`s), so a false one makes it vacuous, not inconsistent.
+- **Assumed** (quantum, rest on fidelity theory physlib lacks): the entropic uncertainty relation (Prop. 4), the
+  leftover hash lemma (Prop. 9), data processing (eq. 18), the chain rule (eq. 19), smoothing an unlikely event
+  (Lemma 7).
+- **Assumed, classical, marked apart**: the Serfling-type sampling bound (Lemma 6).
+- **Proved**: max-entropy below the log of the support (Prop. 8's step), restriction to an event (Lemma 10).
+
+## Plan: towards a fully proved BB84 (2026-11-11)
+
+Goal: `bb84_secure` with Lean's standard axioms only. Each stage ends with the stack green and the trust base smaller;
+quantum-information results go upstream to physlib first and are consumed from there, classical ones to Mathlib.
+
+1. **From assumptions** (now): definitions and statements (`ACQuantum`), `post_secure` from them (classical part by
+   `by_coupling` and the embedding ι, quantum part through the assumptions, bridged by "trace distance bounds every
+   distinguisher's advantage"), `bb84_secure` via `bb84_secure_of`. Also `qotp_secure` (T1: `HomOn` leaves).
+2. **Serfling** (classical): Hoeffding–Serfling for sampling without replacement, in Mathlib's probability. Removes
+   the classical assumption. Self-contained; a Mathlib contribution.
+3. **The smooth-entropy toolkit** (physlib): generalized fidelity (Uhlmann, monotonicity under CPTP maps), the
+   purified distance (a metric, contractive, at least the trace distance: TL17 eqs. 3–4); then data processing,
+   the chain rule and Lemma 7 follow. Removes three assumptions; the base for 4 and 5.
+4. **Leftover hash lemma** (physlib): Renner's proof through the collision entropy (`H₂ ≥ H_min`), the
+   two-universal family, and a Cauchy–Schwarz bound on the trace norm; then the smooth form (TL17 App. B).
+5. **Entropic uncertainty relation** (physlib): the deepest (Tomamichel's thesis, Cor. 7.4; TL17 App. A), through
+   the duality of min- and max-entropy and an operator inequality for the overlap `c`.
+
+Order: 2 and 3 are independent and can run in parallel; 4 needs 3; 5 needs 3 and is the longest. A stage that turns
+out to need a definition physlib would rather have otherwise (e.g. cq states as `MState`s, or `H_min` through
+`D_max`) is the moment to agree it upstream before proving more.
 
 ## Pending
 
