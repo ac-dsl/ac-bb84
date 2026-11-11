@@ -9,7 +9,7 @@ reported in `../ac-quantum/plans/REPORT.md`.
 | File | What | Status |
 |---|---|---|
 | `ACBB84/Algorithms.lean` | sifting, testing, hashing, `aliceFinish`/`bobFinish` (plain Lean) | done; **proved**: an honest run's test passes, Bob's raw key is Alice's, both finish with the same key (`honest_keys_agree`), it aborts only if too few positions are sifted (`honest_abort_iff`); a hash with a uniform offset is uniform (`hash_offset_injective`) |
-| `ACBB84/Toys/T1.lean` | quantum one-time pad: spec + claim `qotp_secure` | spec and claim statement elaborate; **proof of the claim not done** (hybrid worlds are not covered by fusion); `qotp_correct`, `qotp_secret` (the pad's two facts) proved |
+| `ACBB84/Toys/T1.lean` | quantum one-time pad: spec + claim `qotp_secure` | spec fixed 2026-11-11 (one-shot channels, Bob decrypts only what arrived: the claim was false before); **proof not done** (needs `HomOn` leaves: the key is forgotten once the ciphertext is taken); `qotp_correct`, `qotp_secret` (the pad's two facts) proved |
 | `ACBB84/Toys/T2.lean` | conjugate coding | proved (same basis: the bit; other basis: a fair coin) |
 | `ACBB84/Toys/T3.lean` | intercept-and-resend, one qubit | proved (`guessed`, `missed`: error ½ when the basis is missed, so ¼ overall) |
 | `ACBB84/Specs.lean` | BB84: `KEY`, `QCHAN`, `AUTH`, `AUTHR`, `QMEAS`, blockers, protocols `qlayer` and `post`, claim `qlayer_secure` (statement) | elaborates |

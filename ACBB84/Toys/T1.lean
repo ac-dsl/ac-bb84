@@ -3,7 +3,8 @@
 
 Two key bits `(a, b)` shared by Alice and Bob; Alice sends `X^a Z^b` of her qubit; Eve, who holds the
 channel, can take the ciphertext away but cannot put anything back. The pad builds a secure channel on
-which Eve sees only that a qubit was sent, and can drop it.
+which Eve sees only that a qubit was sent, and can drop it. The key pads one qubit, so the channels carry
+one (a second `Send` is dropped), and Bob decrypts only what arrived.
 -/
 import ACLang
 import ACHelpers
@@ -40,16 +41,21 @@ resource KEY2 where
   rule read (i in {A, B}): on i.Read do reply i.Value k
 
 resource QCH where
-  -- An insecure quantum channel: Alice puts a qubit in, Bob takes it out; Eve can take it away.
+  -- An insecure quantum channel, for one qubit: Alice puts it in, Bob takes it out; Eve can take it away.
   interface A : Send Q => Sent
   interface B : Recv => Got (Bool × Q)
   interface E : Take => Got (Bool × Q)
   state q : Q := qzero
   state full : Bool := false
-  rule send: on A.Send x do
+  state sent : Bool := false
+  rule send: on A.Send x requires not sent do
     drop q
     q := x
     full := true
+    sent := true
+    reply A.Sent
+  rule sendAgain: on A.Send x do
+    drop x
     reply A.Sent
   rule recv: on B.Recv do
     r <- qzero
@@ -67,16 +73,21 @@ resource QCH where
     reply E.Got (f, z)
 
 resource SECQ where
-  -- A secure quantum channel: Eve learns only that a qubit was sent, and can drop it.
+  -- A secure quantum channel, for one qubit: Eve learns only that it was sent, and can drop it.
   interface A : Send Q => Sent
   interface B : Recv => Got (Bool × Q)
   interface E : Take => Seen Bool
   state q : Q := qzero
   state full : Bool := false
-  rule send: on A.Send x do
+  state sent : Bool := false
+  rule send: on A.Send x requires not sent do
     drop q
     q := x
     full := true
+    sent := true
+    reply A.Sent
+  rule sendAgain: on A.Send x do
+    drop x
     reply A.Sent
   rule recv: on B.Recv do
     r <- qzero
@@ -109,6 +120,7 @@ protocol qotp where
     on out.Recv =>
       k <- key.Read
       (f, z) <- chan.Recv
+      when not f: reply out.Got (f, z)
       y <- unpauli k z
       reply out.Got (f, y)
 
