@@ -15,7 +15,8 @@ reported in `../ac-quantum/plans/REPORT.md`.
 | `ACBB84/Specs.lean` | BB84: `KEY`, `QCHAN`, `AUTH`, `AUTHR`, `QMEAS`, blockers, protocols `qlayer` and `post`, claim `qlayer_secure` (statement) | elaborates |
 | `ACBB84/Proofs/QLayer.lean` | `qlayer_secure` | **proved** (2026-11-10, ≈131k heartbeats, standard axioms): one leaf per party (`hom_attach_of_ports` for Alice and Bob, `attach_hom_of_ports` for Eve), every leaf's map of states through one map `M`; availability one converter simulation (the claim's adapter is a relay) |
 | `post_secure`, the pipeline `bb84`, `bb84_secure_of` | in `Specs.lean` | **elaborate; `bb84_secure_of` proved** (BB84 is secure if `qlayer_secure` and `post_secure` are) |
-| the two quantum-information assumptions, `bb84_secure` | — | **not started**: how to state them is open (below) |
+| the quantum-information assumptions | `../ac-quantum/ACQuantum/{Entropy,Assumptions}.lean` | **stated** (2026-11-11): `QIFacts` and `SamplingBound`, below; the support bound proved |
+| `post_secure`, `bb84_secure` | — | **not started** |
 
 ## Decisions (user, 2026-11-04)
 
@@ -29,11 +30,16 @@ reported in `../ac-quantum/plans/REPORT.md`.
 `bb84_secure` is proved first from named assumptions, stated in physlib's vocabulary exactly as in Tomamichel &
 Leverrier (arXiv:1506.08458, the paper `Specs.lean` cites): sub-normalized states, purified-distance smoothing.
 They are hypotheses of the final theorem (never Lean `axiom`s), so a false one makes it vacuous, not inconsistent.
-- **Assumed** (quantum, rest on fidelity theory physlib lacks): the entropic uncertainty relation (Prop. 4), the
-  leftover hash lemma (Prop. 9), data processing (eq. 18), the chain rule (eq. 19), smoothing an unlikely event
-  (Lemma 7).
-- **Assumed, classical, marked apart**: the Serfling-type sampling bound (Lemma 6).
-- **Proved**: max-entropy below the log of the support (Prop. 8's step), restriction to an event (Lemma 10).
+- **Assumed** (quantum, rest on fidelity theory physlib lacks), bundled as `ACQuantum.QIFacts`:
+  - the entropic uncertainty relation (Prop. 4);
+  - the leftover hash lemma (Prop. 9);
+  - data processing (eq. 18);
+  - the chain rule (eq. 19);
+  - smoothing an unlikely event (Lemma 7);
+  - restriction to an event (Lemma 10). It was meant to be proved, but its proof needs two fidelity facts from
+    stage 3 (`../ac-quantum/plans/assumptions.md`).
+- **Assumed, classical, marked apart**: the Serfling-type sampling bound (Lemma 6, `ACQuantum.SamplingBound`).
+- **Proved**: max-entropy below the log of the support (Prop. 8's step, `ACQuantum.Hmax_diagonal_le`).
 
 ## Plan: towards a fully proved BB84 (2026-11-11)
 
