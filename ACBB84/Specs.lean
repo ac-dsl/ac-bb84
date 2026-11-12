@@ -425,7 +425,8 @@ Their errors are parameters: what bounds them is not assumed here. `qlayer_secur
 `post_secure`, the bound is Tomamichel and Leverrier's (arXiv:1506.08458, Thm. 2) and rests on two
 facts about *states*, not about this protocol — an entropic uncertainty relation that bounds what Eve
 knows of the raw key from the test, and the quantum leftover hash lemma — which are proved, or
-assumed, where they are used. -/
+assumed, where they are used. With nobody attacking, BB84 still fails when too few positions are sifted:
+`post_secure` is available within that probability, `honestAbort`. -/
 
 variable (ε : ℝ)
 
@@ -435,6 +436,7 @@ example : Prop := qlayer_secure.statement n
 claim post_secure :
   [ qm : QMEAS n, [ ab : AUTH (AliceMsg n m ℓ t), ba : AUTHR (BobMsg n) ] ]
     -[ post, (ε) ]->  key : KEY ℓ
+    available within (honestAbort n m)
 where
   -- Eve's view of the real world, made from the ideal one: run BB84 on resources of its own,
   -- catching up on what Alice and Bob have done whenever Eve acts, and tell the key resource,
