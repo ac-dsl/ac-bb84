@@ -57,6 +57,13 @@ quantum-information results go upstream to physlib first and are consumed from t
    for 4 and 5.
 4. **Leftover hash lemma** (physlib): Renner's proof through the collision entropy (`H₂ ≥ H_min`), the
    two-universal family, and a Cauchy–Schwarz bound on the trace norm; then the smooth form (TL17 App. B).
+   - **A Lean proof exists** (checked 2026-11-12): QCryptLean (github.com/maorbenshahar/QCryptLean, arXiv:2610.17286).
+   - It is Apache-2.0, about 800 files, on Mathlib `v4.34.1` (ours is `v4.34.0`), and does not use physlib.
+   - `InfoTheory/QuantumLHL/Main.lean` `SeedKey.traceDistanceGen_output_le_of_le_smoothMinEntropyOpt` is our
+     `LeftoverHash` shape: for every `k ≤ H^ε_min`, the bound is `½·√(|Z|·2^{-k}) + 2ε`. It uses its own `CQState`,
+     purified distance and `smoothMinEntropyOpt` (`ENNReal`).
+   - Porting it, or bridging its definitions to ours, is the cheap route for this stage. It has no uncertainty
+     relation; FVQKD (Rocq) has one.
 5. **Entropic uncertainty relation** (physlib): the deepest (Tomamichel's thesis, Cor. 7.4; TL17 App. A), through
    the duality of min- and max-entropy and an operator inequality for the overlap `c`.
 
