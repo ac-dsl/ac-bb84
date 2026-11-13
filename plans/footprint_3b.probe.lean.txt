@@ -1,0 +1,85 @@
+import ACBB84.Toys.T4
+import ACBB84.Probe.FP
+import Mathlib.Util.CountHeartbeats
+
+/-! Probe 3b: T4's `PA`, written as the language would generate it if handlers held only their footprint. -/
+
+open ACBB84.T4 ACLang ACLang.FP ACQuantum ACQuantum.BB84 CategoryTheory MonoidalCategory
+
+noncomputable section
+
+namespace ACBB84.T4
+
+variable (n ℓ : ℕ)
+
+/-- Fields: `x`, `s`, `taken`, `key`; quantum: `wire`. -/
+abbrev mcOf : (PA.O n ℓ).Port → List Use
+  | .inl PA.A.Tag.Get => [.own, .read, .none, .own]
+  | .inr PA.E.Tag.Take => [.none, .none, .own, .none]
+  | .inr PA.E.Tag.Look => [.none, .read, .none, .none]
+
+abbrev mqOf : (PA.O n ℓ).Port → List Bool
+  | .inl PA.A.Tag.Get => [false]
+  | .inr PA.E.Tag.Take => [true]
+  | .inr PA.E.Tag.Look => [false]
+
+def PA3 : HRes3 (PA.O n ℓ) where
+  Ts := PA.Fields n ℓ
+  qf := PA.QFields n ℓ
+  init := (PA.init n ℓ).eval
+  mc := mcOf n ℓ
+  mq := mqOf n ℓ
+  handle
+    | .inl PA.A.Tag.Get => fun _ (s, _) (x, key, _) => match key with
+        | none => QCode.done ((ACBB84.hash s x, PUnit.unit), (fun _ => false, some (ACBB84.hash s x), PUnit.unit))
+        | some v => QCode.done ((v, PUnit.unit), (x, key, PUnit.unit))
+    | .inr PA.E.Tag.Take => fun _ _ (taken, _) => if taken then
+          QCode.prep [Qubits n] [] (vacuum n)
+            (QCode.front [Qubits n] (Qubits n) [] (QCode.done (PUnit.unit, (taken, PUnit.unit))))
+        else QCode.prep [Qubits n] [] (vacuum n) (QCode.done (PUnit.unit, (true, PUnit.unit)))
+    | .inr PA.E.Tag.Look => fun _ (s, _) _ => QCode.done ((s, PUnit.unit), PUnit.unit)
+
+def PAU3 : HRes3 (PA.O n ℓ) where
+  Ts := PA.Fields n ℓ
+  qf := PA.QFields n ℓ
+  init := (PA.init n ℓ).eval
+  mc := mcOf n ℓ
+  mq := mqOf n ℓ
+  handle
+    | .inl PA.A.Tag.Get => fun _ _ (x, key, _) => match key with
+        | none => QCode.sample (Bits ℓ) fun k => QCode.done ((k, PUnit.unit), (fun _ => false, some k, PUnit.unit))
+        | some v => QCode.done ((v, PUnit.unit), (x, key, PUnit.unit))
+    | .inr PA.E.Tag.Take => fun _ _ (taken, _) => if taken then
+          QCode.prep [Qubits n] [] (vacuum n)
+            (QCode.front [Qubits n] (Qubits n) [] (QCode.done (PUnit.unit, (taken, PUnit.unit))))
+        else QCode.prep [Qubits n] [] (vacuum n) (QCode.done (PUnit.unit, (true, PUnit.unit)))
+    | .inr PA.E.Tag.Look => fun _ (s, _) _ => QCode.done ((s, PUnit.unit), PUnit.unit)
+
+/-! The four commutations the budget needs: `Take` and `Look` against both releases. -/
+
+#count_heartbeats in
+theorem take_get : Comm ((PA3 n ℓ).res.step (.inr .Take)) ((PA3 n ℓ).res.step (.inl .Get)) :=
+  actH_comm _ _ _ _ _ _ rfl rfl _ _
+
+#count_heartbeats in
+theorem take_getU : Comm ((PA3 n ℓ).res.step (.inr .Take)) ((PAU3 n ℓ).res.step (.inl .Get)) :=
+  actH_comm _ _ _ _ _ _ rfl rfl _ _
+
+#count_heartbeats in
+theorem look_get : Comm ((PA3 n ℓ).res.step (.inr .Look)) ((PA3 n ℓ).res.step (.inl .Get)) :=
+  actH_comm _ _ _ _ _ _ rfl rfl _ _
+
+#count_heartbeats in
+theorem look_getU : Comm ((PA3 n ℓ).res.step (.inr .Look)) ((PAU3 n ℓ).res.step (.inl .Get)) :=
+  actH_comm _ _ _ _ _ _ rfl rfl _ _
+
+-- In the budget's form: `Take`, then the release, is the release, then `Take` beside it.
+#count_heartbeats in
+theorem take_rel :
+    (PA3 n ℓ).res.step (.inr .Take) ≫
+        (((PA.O n ℓ).iface.Out (.inr .Take)) ◁ ((λ_ _).inv ≫ (PA3 n ℓ).res.step (.inl .Get))) =
+      (((PA.O n ℓ).iface.In (.inr .Take)) ◁ ((λ_ _).inv ≫ (PA3 n ℓ).res.step (.inl .Get))) ≫
+        beside ((PA3 n ℓ).res.step (.inr .Take)) :=
+  (take_get n ℓ).release
+
+end ACBB84.T4
