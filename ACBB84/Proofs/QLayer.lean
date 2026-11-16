@@ -48,8 +48,8 @@ def leafA : AC.Resource.Hom (R₁ n).res (AC.attach (qlayer.alice n) (X n).res) 
     simp only [R₁, X, HRes.restrictL, QMEAS.hres, QCHAN.hres, qlayer.alice.hconv, HConv.conv,
       HRes.res, leafMap]
     rw [QMEAS.init_eq, QCHAN.init_eq, qlayer.alice.init_eq]
-    simp only [QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, Category.assoc, writeAll_eval_readAll,
-      writeAll_nil, Φ, F, wire, intro_cons, intro_whiskerLeft_assoc, join, Iso.symm_inv, appendIso,
+    simp only [QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, Category.assoc, writeAll_readE, writeAll_readE_assoc]
+    simp only [writeAll_nil, Φ, F, wire, intro_cons, intro_whiskerLeft_assoc, join, Iso.symm_inv, appendIso,
       id_tensorHom, id_whiskerRight, Category.comp_id, MonoidalCategory.whiskerLeft_comp,
       Option.isSome_none, Bool.or_false, Iso.symm_hom]
     monoidal
@@ -65,7 +65,11 @@ def leafA : AC.Resource.Hom (R₁ n).res (AC.attach (qlayer.alice n) (X n).res) 
         Bool.or_false, Bool.or_true, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, wire, QCode.interp,
         QCode.askI, QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.bind, QCode.toProg,
         AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil,
-        leafFinR_eq] <;>
+        leafFinR_eq, wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
+        Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
+        Iso.refl_hom, Iso.refl_inv, MonoidalCategory.whiskerLeft_id, Category.comp_id, backMap_nil, backMap_id,
+        pick, leave, whiskerRightIso_hom, whiskerRightIso_inv, toFront_nil_inv, backMap_cons, id_whiskerRight,
+        Iso.hom_inv_id_assoc, Iso.hom_inv_id] <;>
       rw [askInIso_nil, askOutIso_nil] <;>
       simp only [eqToHom_refl, Category.id_comp, dropAt_cons, intro_whiskerLeft_assoc, intro_dropAt_assoc]
 
@@ -88,8 +92,8 @@ def leafB : AC.Resource.Hom (R₁B n).res (AC.attach (qlayer.bob n) (XB n).res) 
     simp only [R₁B, XB, HRes.restrictL, HRes.restrictR, QMEAS.hres, QCHAN.hres, qlayer.bob.hconv, HConv.conv,
       HRes.res, leafMap]
     rw [QMEAS.init_eq, QCHAN.init_eq, qlayer.bob.init_eq]
-    simp only [QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, Category.assoc, writeAll_eval_readAll,
-      writeAll_nil, Φ, F, wire, intro_cons, intro_whiskerLeft_assoc, join, Iso.symm_inv, appendIso,
+    simp only [QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, Category.assoc, writeAll_readE, writeAll_readE_assoc]
+    simp only [writeAll_nil, Φ, F, wire, intro_cons, intro_whiskerLeft_assoc, join, Iso.symm_inv, appendIso,
       id_tensorHom, id_whiskerRight, Category.comp_id, MonoidalCategory.whiskerLeft_comp,
       Option.isSome_none, Bool.or_false, Iso.symm_hom]
     monoidal
@@ -104,14 +108,26 @@ def leafB : AC.Resource.Hom (R₁B n).res (AC.attach (qlayer.bob n) (XB n).res) 
       simp only [Bool.not_false, Bool.not_true, Bool.or_false, Bool.or_true, Bool.and_false, Bool.and_true,
         Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.askI, QCode.writeC, QCode.readC, QCode.reindex,
         QCode.extend, QCode.bind, QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl,
-        Category.id_comp, backMap_nil, leafFinR_eq] <;>
+        Category.id_comp, backMap_nil, leafFinR_eq, wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
+        Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
+        Iso.refl_hom, Iso.refl_inv, MonoidalCategory.whiskerLeft_id, Category.comp_id, backMap_nil, backMap_id,
+        pick, leave, whiskerRightIso_hom, whiskerRightIso_inv, toFront_nil_inv, backMap_cons, id_whiskerRight,
+        Iso.hom_inv_id_assoc, Iso.hom_inv_id] <;>
       rw [askInIso_nil, askOutIso_nil] <;>
       simp only [eqToHom_refl, Category.id_comp, intro_eval_caseAt, Bool.not_false, Bool.not_true,
         Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.reindex, QCode.extend, QCode.bind, QCode.toProg,
         AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom]
     all_goals try simp only [intro_toFront_assoc, intro_dropAt_assoc, Category.id_comp]
-    all_goals try simp only [intro_cons, intro_whiskerLeft_assoc, intro_toFront_behind_assoc, mapAt_nil, whisker_exchange_assoc,
-        whiskerLeft_eval_caseAt, AC.eval_precomp, Category.id_comp, AC.Prog.eval_ret]
+    -- the channel's handler holds the second quantum field: the extension's frames, then its moves cancelled
+    all_goals simp only [Category.assoc]
+    all_goals repeat rw [appendIso_nil_whiskerRight_assoc]
+    all_goals try simp only [eqToHom_refl, Category.id_comp]
+    all_goals try rw [intro_whiskerLeft_assoc, intro_dropAt_assoc, Iso.inv_hom_id_assoc]
+    all_goals try rw [← toFront_swap]
+    all_goals try simp only [intro_toFront_behind_assoc, ← MonoidalCategory.whiskerLeft_comp_assoc, intro_toFront_behind]
+    all_goals try simp only [intro_cons, intro_whiskerLeft_assoc, intro_toFront_behind_assoc, mapAt_nil,
+        whisker_exchange_assoc, whiskerLeft_eval_caseAt, AC.eval_precomp, Category.id_comp, AC.Prog.eval_ret,
+        MonoidalCategory.whiskerLeft_comp]
 
 abbrev XE := (QMEAS.hres n).restrictR
 abbrev R₂E := (QCHAN.hres n).restrictR
@@ -138,7 +154,12 @@ local macro_rules
   simp only [$ls,*, Bool.not_false, Bool.not_true, Bool.or_false, Bool.or_true, Bool.and_false, Bool.and_true,
     Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.askI,
     QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.bind, QCode.toProg, AC.eval_precomp,
-    AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil, leafFinE_eq, wire, ΦE, FE, Φ, F]
+    AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil, leafFinE_eq, wire, ΦE, FE, Φ, F,
+    wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
+    Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
+    Iso.refl_hom, Iso.refl_inv, MonoidalCategory.whiskerLeft_id, Category.comp_id, backMap_nil, backMap_id,
+    pick, leave, whiskerRightIso_hom, whiskerRightIso_inv, toFront_nil_inv, backMap_cons, id_whiskerRight,
+    Iso.hom_inv_id_assoc, Iso.hom_inv_id]
   try rw [askInIso_nil, askOutIso_nil]
   simp only [eqToHom_refl, Category.id_comp, intro_eval_caseAt, AC.eval_precomp, AC.Prog.eval_ret,
     ← intro_eq_backMap]
@@ -146,7 +167,8 @@ local macro_rules
   try simp only [intro_cons, dropAt_cons, intro_whiskerLeft_assoc, intro_toFront_behind_assoc,
     whiskerLeft_intro_whiskerLeft_assoc, whiskerLeft_dropAt_assoc, whiskerLeft_intro_toFront_assoc,
     whiskerLeft_intro_toFront, mapAt_nil, whisker_exchange_assoc, whiskerLeft_eval_caseAt, AC.eval_precomp,
-    Category.id_comp, AC.Prog.eval_ret]))
+    Category.id_comp, AC.Prog.eval_ret]
+  try simp only [Category.assoc, Iso.inv_hom_id_assoc]))
 
 def leafE : AC.Resource.Hom (AC.attach (qlayer_secure.sim.hconv n).conv (XE n).res) (R₂E n).res := by
   refine attach_hom_of_ports (qlayer_secure.sim.hconv n) (XE n) (R₂E n) rfl rfl (FE n) (ΦE n) ?init ?port
@@ -160,7 +182,7 @@ def leafE : AC.Resource.Hom (AC.attach (qlayer_secure.sim.hconv n).conv (XE n).r
     rw [QMEAS.init_eq, QCHAN.init_eq, qlayer_secure.sim.init_eq]
     simp only [QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, writeAll_nil, Category.comp_id, id_whiskerRight,
       Category.id_comp, MonoidalCategory.whiskerLeft_comp, Category.assoc]
-    rw [leafMapE, whiskerLeft_writeAll_eval_answerH (Qs := qlayer_secure.sim.Fields) (qin := qlayer_secure.sim.QFields)]
+    rw [leafMapE, writeAll_readEL]
     simp only [readAll_nil, AC.Prog.eval_ret, ΦE, FE, Φ, F, wire, Option.isSome_none, Bool.or_false, hJ,
       leftUnitor_naturality_assoc, Iso.inv_hom_id_assoc, intro_cons, intro_whiskerLeft_assoc]
   case port =>
@@ -176,36 +198,41 @@ def leafE : AC.Resource.Hom (AC.attach (qlayer_secure.sim.hconv n).conv (XE n).r
     case Put =>
       rw [qlayer_secure.sim.handle_qc_E_Put_eq, QCHAN.handle_E_Put_eq]
       cases r <;> qlayer_port [XE_handle, QMEAS.handle_E_Put_eq]
+      -- Eve's qubit stored in the channel's second field: the wire prepared behind it, moved past, the old one dropped
+      rw [← toFront_swap]
+      simp only [← MonoidalCategory.whiskerLeft_comp_assoc, intro_toFront_behind_assoc]
+      rw [intro_cons, whiskerLeft_dropAt, MonoidalCategory.whiskerLeft_comp_assoc, whiskerLeft_intro_toFront_assoc]
 
 /-- **The map of states**: the ideal resource's state to the real channel's. Every leaf's map is it. -/
 def M : ctx (regs (QMEAS.Fields n) ++ᶜ QMEAS.QFields n) ⟶ ctx (regs (QCHAN.Fields n) ++ᶜ QCHAN.QFields n) :=
-  (readAll (P := AC.Interface.empty) [] (QMEAS.QFields n) (QMEAS.Fields n) fun v =>
-    .ret (Φ n v ≫ writeAll [] (QCHAN.QFields n) (QCHAN.Fields n) (F n v))).eval
+  readE (QMEAS.QFields n) (QMEAS.Fields n) fun v => Φ n v ≫ writeAll [] (QCHAN.QFields n) (QCHAN.Fields n) (F n v)
 
 theorem leafA_h : (leafA n).h = M n ≫ (λ_ _).inv := by
   show leafMap _ _ _ _ _ _ = _
-  rw [leafMap, M, eval_readAll_comp]
-  refine congrArg AC.Prog.eval (readAll_congr _ _ _ fun v => congrArg AC.Prog.ret ?_)
+  rw [leafMap, M, readE, readE, Category.assoc, readEL_comp]
+  congr 2
+  funext v
   simp only [FA, writeAll_nil, id_tensorHom, join, appendIso, Iso.symm_inv, Iso.symm_hom, Category.assoc]
   rw [leftUnitor_inv_naturality]
 
 theorem leafB_h : (leafB n).h = M n ≫ (λ_ _).inv := by
   show leafMap _ _ _ _ _ _ = _
-  rw [leafMap, M, eval_readAll_comp]
-  refine congrArg AC.Prog.eval (readAll_congr _ _ _ fun v => congrArg AC.Prog.ret ?_)
+  rw [leafMap, M, readE, readE, Category.assoc, readEL_comp]
+  congr 2
+  funext v
   simp only [FB, writeAll_nil, id_tensorHom, join, appendIso, Iso.symm_inv, Iso.symm_hom, Category.assoc]
   rw [leftUnitor_inv_naturality]
 
 theorem leafE_h : (leafE n).h = (λ_ _).hom ≫ M n := by
   show leafMapE _ _ _ _ _ _ = _
-  rw [leafMapE, eval_answerH, M]
-  simp only [readAll_nil, ΦE, FE, Category.assoc]
-  congr 1
-  have : (assocJoin ([] : List QSys) [] (regs (QMEAS.Fields n) ++ᶜ QMEAS.QFields n)).hom = (λ_ _).hom := by
+  rw [leafMapE, M, readE, Iso.hom_inv_id_assoc]
+  refine congrArg (readEL (L := 𝟙_ QSys) (QMEAS.QFields n) (QMEAS.Fields n)) (funext fun v => ?_)
+  have : (assocJoin ([] : List QSys) [] (QMEAS.QFields n)).hom = (λ_ _).hom := by
     simp only [assocJoin, join, appendIso, Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, whiskerRightIso_hom,
       MonoidalCategory.whiskerLeftIso_hom]
     monoidal
-  exact this
+  simp only [readAll_nil, AC.Prog.eval_ret, ΦE, FE]
+  exact congrArg (· ≫ _) this
 
 /-- An empty state is the unit, by reduction. -/
 theorem unit_ctx : ctx (regs ([] : List (RegTy QSys)) ++ᶜ []) = 𝟙_ QSys := rfl
