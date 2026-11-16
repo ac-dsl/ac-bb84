@@ -45,7 +45,7 @@ abbrev FA : Vals (QMEAS.Fields n) → Vals qlayer.alice.Fields × Vals (QCHAN.Fi
 /-- A leaf's port, before splitting on the fields' values: the codes substituted and the placements unfolded, once. -/
 local syntax "qlayer_unfold" "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
 local macro_rules
-  | `(tactic| qlayer_unfold [$ls,*]) => `(tactic| simp only [$ls,*, QCode.interp, QCode.askI, QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.bind, QCode.toProg,
+  | `(tactic| qlayer_unfold [$ls,*]) => `(tactic| simp only [$ls,*, QCode.interp, QCode.askI, QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.toProg, QCode.toProg_bind, QCode.extend_bind,
     AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil,
     wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
     Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
@@ -75,7 +75,7 @@ def leafA : AC.Resource.Hom (R₁ n).res (AC.attach (qlayer.alice n) (X n).res) 
     rcases p with _ | ⟨x', θ'⟩ <;> cases t <;>
       simp only [Option.isNone_none, Option.isNone_some, Option.isSome_none, Option.isSome_some,
         Bool.or_false, Bool.or_true, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, wire, QCode.interp,
-        QCode.askI, QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.bind, QCode.toProg,
+        QCode.askI, QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.toProg, QCode.toProg_bind, QCode.extend_bind,
         AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil,
         leafFinR_eq, wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
         Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
@@ -120,7 +120,7 @@ def leafB : AC.Resource.Hom (R₁B n).res (AC.attach (qlayer.bob n) (XB n).res) 
     cases r <;> cases m <;>
       simp only [Bool.not_false, Bool.not_true, Bool.or_false, Bool.or_true, Bool.and_false, Bool.and_true,
         Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.askI, QCode.writeC, QCode.readC, QCode.reindex,
-        QCode.extend, QCode.bind, QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl,
+        QCode.extend, QCode.toProg, QCode.toProg_bind, QCode.extend_bind, AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl,
         Category.id_comp, backMap_nil, leafFinR_eq, wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
         Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
         Iso.refl_hom, Iso.refl_inv, MonoidalCategory.whiskerLeft_id, Category.comp_id, backMap_nil, backMap_id,
@@ -128,11 +128,11 @@ def leafB : AC.Resource.Hom (R₁B n).res (AC.attach (qlayer.bob n) (XB n).res) 
         Iso.hom_inv_id_assoc, Iso.hom_inv_id] <;>
       rw [askInIso_nil, askOutIso_nil] <;>
       simp only [eqToHom_refl, Category.id_comp, intro_eval_caseAt, Bool.not_false, Bool.not_true,
-        Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.reindex, QCode.extend, QCode.bind, QCode.toProg,
+        Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.reindex, QCode.extend, QCode.toProg, QCode.toProg_bind, QCode.extend_bind,
         AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom]
     all_goals try simp only [intro_toFront_assoc, intro_dropAt_assoc, Category.id_comp]
     -- the channel's handler holds the second quantum field: the extension's frames, then its moves cancelled
-    all_goals simp only [Category.assoc]
+    all_goals try simp only [Category.assoc]
     all_goals repeat rw [appendIso_nil_whiskerRight_assoc]
     all_goals try simp only [eqToHom_refl, Category.id_comp]
     all_goals try rw [intro_whiskerLeft_assoc, intro_dropAt_assoc, Iso.inv_hom_id_assoc]
@@ -166,7 +166,7 @@ local macro_rules
   | `(tactic| qlayer_port [$ls,*]) => `(tactic| (
   simp only [$ls,*, Bool.not_false, Bool.not_true, Bool.or_false, Bool.or_true, Bool.and_false, Bool.and_true,
     Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.askI,
-    QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.bind, QCode.toProg, AC.eval_precomp,
+    QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.toProg, QCode.toProg_bind, QCode.extend_bind, AC.eval_precomp,
     AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil, leafFinE_eq, wire, ΦE, FE, Φ, F,
     wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
     Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
