@@ -42,6 +42,17 @@ abbrev R₁ := (QMEAS.hres n).restrictL.restrictL
 abbrev X := (QCHAN.hres n).restrictL.restrictL
 abbrev FA : Vals (QMEAS.Fields n) → Vals qlayer.alice.Fields × Vals (QCHAN.Fields n) := fun v => (⟨⟩, F n v)
 
+/-- A leaf's port, before splitting on the fields' values: the codes substituted and the placements unfolded, once. -/
+local syntax "qlayer_unfold" "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
+local macro_rules
+  | `(tactic| qlayer_unfold [$ls,*]) => `(tactic| simp only [$ls,*, QCode.interp, QCode.askI, QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.bind, QCode.toProg,
+    AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil,
+    wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
+    Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
+    Iso.refl_hom, Iso.refl_inv, MonoidalCategory.whiskerLeft_id, Category.comp_id, backMap_id,
+    pick, leave, whiskerRightIso_hom, whiskerRightIso_inv, toFront_nil_inv, backMap_cons, id_whiskerRight,
+    Iso.hom_inv_id_assoc, Iso.hom_inv_id])
+
 def leafA : AC.Resource.Hom (R₁ n).res (AC.attach (qlayer.alice n) (X n).res) := by
   refine hom_attach_of_ports (R₁ n) (qlayer.alice.hconv n) (X n) (FA n) (Φ n) ?init ?port
   case init =>
@@ -60,6 +71,7 @@ def leafA : AC.Resource.Hom (R₁ n).res (AC.attach (qlayer.alice n) (X n).res) 
     obtain ⟨p, t, r, m, ⟨⟩⟩ := u
     simp only [R₁, X, Φ, F, HRes.restrictL, QMEAS.hres, QCHAN.hres, qlayer.alice.hconv]
     rw [QMEAS.handle_A_Prepare_eq, qlayer.alice.handle_A_Prepare_eq, QCHAN.handle_A_Send_eq]
+    qlayer_unfold [wire, leafFinR_eq]
     rcases p with _ | ⟨x', θ'⟩ <;> cases t <;>
       simp only [Option.isNone_none, Option.isNone_some, Option.isSome_none, Option.isSome_some,
         Bool.or_false, Bool.or_true, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, wire, QCode.interp,
@@ -104,6 +116,7 @@ def leafB : AC.Resource.Hom (R₁B n).res (AC.attach (qlayer.bob n) (XB n).res) 
     obtain ⟨p, t, r, m, ⟨⟩⟩ := u
     simp only [R₁B, XB, Φ, F, HRes.restrictL, HRes.restrictR, QMEAS.hres, QCHAN.hres, qlayer.bob.hconv]
     rw [QMEAS.handle_B_Measure_eq, qlayer.bob.handle_B_Measure_eq, QCHAN.handle_B_Receive_eq]
+    qlayer_unfold [leafFinR_eq]
     cases r <;> cases m <;>
       simp only [Bool.not_false, Bool.not_true, Bool.or_false, Bool.or_true, Bool.and_false, Bool.and_true,
         Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.askI, QCode.writeC, QCode.readC, QCode.reindex,
@@ -191,12 +204,15 @@ def leafE : AC.Resource.Hom (AC.attach (qlayer_secure.sim.hconv n).conv (XE n).r
     cases j <;> simp only [XE_handle, R₂E_handle, simE_handle]
     case Pass =>
       rw [qlayer_secure.sim.handle_qc_E_Pass_eq, QCHAN.handle_E_Pass_eq]
+      qlayer_unfold [XE_handle, QMEAS.handle_E_Pass_eq, leafFinE_eq]
       rcases p with _ | ⟨x, θ⟩ <;> cases t <;> cases r <;> qlayer_port [XE_handle, QMEAS.handle_E_Pass_eq]
     case Take =>
       rw [qlayer_secure.sim.handle_qc_E_Take_eq, QCHAN.handle_E_Take_eq]
+      qlayer_unfold [XE_handle, QMEAS.handle_E_Take_eq, leafFinE_eq]
       rcases p with _ | ⟨x, θ⟩ <;> cases t <;> qlayer_port [XE_handle, QMEAS.handle_E_Take_eq]
     case Put =>
       rw [qlayer_secure.sim.handle_qc_E_Put_eq, QCHAN.handle_E_Put_eq]
+      qlayer_unfold [XE_handle, QMEAS.handle_E_Put_eq, leafFinE_eq]
       cases r <;> qlayer_port [XE_handle, QMEAS.handle_E_Put_eq]
       -- Eve's qubit stored in the channel's second field: the wire prepared behind it, moved past, the old one dropped
       rw [← toFront_swap]
