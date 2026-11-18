@@ -30,6 +30,9 @@ namespace ACBB84
 
 model ACQuantum.QSys
 
+-- One form for every declaration: the claims mix classical and quantum ones (`acspec.hybrid`).
+set_option acspec.hybrid true
+
 /-! ## What QKD builds -/
 
 resource KEY (ℓ : ℕ) where
