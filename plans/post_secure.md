@@ -173,3 +173,39 @@ Glue lemmas found missing (all generic, for `ac-quantum`):
 Seeds independent of everything else enter the side information by data processing, since appending an independent
 register is a channel. Restriction to Bob's tag check uses `RestrictEvent`'s second form (Bob's raw key
 forgotten).
+
+## Gate P1 result (2026-11-18): blocked on infrastructure, not on cost
+
+The one-port probe cannot be written yet. The two worlds of `post_secure` exceed what the `qlayer_secure` tooling
+covers in three ways:
+
+1. **The simulator brings its own resources and holds fields.** `post_secure.sim` is one converter over `KEY.E`
+   plus full copies of `qm`, `ab`, `ba` and `vb`, with 15 fields: the honest parties' secrets and the progress flags.
+   - `attach_hom_of_ports` (the Eve leaf) assumes a simulator without fields.
+   - Running the simulator against its resources (`QCode.interp`) needs them as one `HRes`, and there is no
+     `HRes` for a pair of resources.
+2. **The map between the worlds must measure.** The ideal world is lazy: the simulator catches up on Alice's and
+   Bob's moves only when Eve acts. The map from the ideal state to the real one must perform pending moves, and
+   Bob's is a measurement whose outcome is his classical field `y`. Leaf maps (`leafMap`) only read fields, map
+   quantum fields, and write fields computed from the values read. A measurement outcome cannot reach a classical
+   field.
+3. **The map is global.** It reads the simulator's fields, which live on Eve's side, and writes the honest
+   parties' fields. `ofLeaves` can carry the simulator's state along the honest leaf, so this part fits the leaves;
+   points 1 and 2 do not.
+
+The equivalence itself checks out by hand, port by port: Eve never sees the lag, since the simulator catches up
+before every action of hers. One spec fix was needed for an exact map. The honest converters cached their finished
+keys (`finalA`, `finalB`), which the ideal world keeps no record of. They now recompute from the delivered messages
+(`cfe5a35`).
+
+**Infrastructure needed (generic, `ac-helpers`, proof packaging only):**
+- `HRes.pair`: two hybrid resources as one (fields and quantum fields concatenated, masks padded with `none` and
+  `false`), with an isomorphism to the core's pair. The work is footprint steps on appended field lists versus the
+  step on one side, tensored with the identity.
+- `HConv.over`: a converter absorbed into a hybrid resource (fields `Y.Ts ++ X.Ts`, handler `Y.handle` interpreted
+  in `X`, whole footprint), with an isomorphism to `attach`.
+- `HRes.hom_of_ports`: a `Resource.Hom` between two hybrid resources, from one `QCode` equation per port and
+  question. The map of states is given **as code**, so it may measure and write fields from outcomes.
+
+With these, each world is one `HRes` and S1's simulation is one QCode equation per port, no leaves. P1's cost
+probe then runs on `ba.Deliver`.
