@@ -113,3 +113,36 @@ post_secure_of (hQI : QIFacts) (hS : SamplingBound) {ν εs h …} (hν : 0 < ν
 - `./build.sh` in ac-bb84 and ac-quantum, `../ac-core/scripts/stack.sh` after ac-helpers changes.
 - `#print axioms ACBB84.post_secure_of`.
 - The per-stage heartbeat table, recorded in `ac-bb84/AGENTS.md`.
+
+## Design note (2026-11-18): TL17's one-shot bound in an adaptive world (for S2/S3)
+
+T4's budget (`Budget.ofRelease`: the gap if the key were released *now*, never increasing) does not carry over.
+Here the secrecy rests on a test that happens later, after Eve's attack. So the release-now gap *grows*:
+- Eve's `Take`/`Put` increase it;
+- Alice's announcements (θ, π, test bits, tag) increase it.
+
+A budget whose gap may never increase can't track that.
+
+A per-branch bound also fails. If Eve post-selects on a public-information-dependent outcome (e.g. "my guess of the
+key is right"), a branch can have gap ≫ 2ε × its weight. Only the gap of the joint state is bounded by TL17.
+
+**Two-phase potential.** It splits on the classical flag `measured` (Bob has measured):
+- **Before Bob measures:** `μ(σ) = 2ε · tr σ`.
+  - Nothing public depends on the secrets yet: KEY's `Look` flags are timing only, and Bob sends θ' after measuring.
+  - So a branch of Eve's, renormalized, is again a valid attack. TL17 holds per branch, which is what the
+    branch rule needs.
+  - Not-yet-taken qubits count as Eve's: QMEAS lets her `Take` Alice's qubits late, so they are in the channel she
+    controls.
+- **After Bob measures:** `μ(σ)` = the gap of *completing the protocol honestly and releasing*. Completing means Alice
+  answers, Bob judges, the key is released if he accepts.
+  - Every later step either commutes with the completion or is part of it: Eve's reads and deliveries, Eve's own
+    processing, the honest steps. So `μ` never increases (`releaseGap_comm_le` and `releaseGap_map`/`_branch`
+    apply).
+  - The release step spends at most `μ`.
+- **The switch, at Bob's measurement:** the completion gap of the state just after the measurement is at most
+  `2ε · tr σ`. This is TL17's statement for the attack "whatever Eve did so far", normalized: the only quantum fact
+  needed, and the target of S3b.
+
+To build: a generic `Budget.ofPhases` in `ACQuantum/ReleaseGap.lean`, a budget split by a classical flag, with a
+linear first phase and a release-gap second phase. S2 (correctness, `2^{-t}`) uses the same shape: before Alice
+answers, `2^{-t} · tr σ`; after, the gap of completing with Bob's own key versus Alice's.
