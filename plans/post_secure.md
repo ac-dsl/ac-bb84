@@ -146,3 +146,30 @@ key is right"), a branch can have gap ≫ 2ε × its weight. Only the gap of the
 To build: a generic `Budget.ofPhases` in `ACQuantum/ReleaseGap.lean`, a budget split by a classical flag, with a
 linear first phase and a release-gap second phase. S2 (correctness, `2^{-t}`) uses the same shape: before Alice
 answers, `2^{-t} · tr σ`; after, the gap of completing with Bob's own key versus Alice's.
+
+## Gate P3b result (2026-11-18): passed
+
+Probe `ac-quantum/ACQuantum/ProbeChain.lean` (scratch, not in the build). TL17's chain is written over abstract cq
+states with the real `QIFacts` statements:
+- the uncertainty relation, then data processing on Bob's side (`hmin_ge`);
+- smoothing an unlikely event, with the support bound (`hmax_le`);
+- the chain rule for the tag (`hmin_tag`);
+- the move into the leftover hash lemma's `cq` form (`behind_cq`).
+
+Every application typechecks against the statements as written, and the `EReal` arithmetic between steps closes
+(`EReal.sub_le_of_le_add'`, `EReal.sub_le_sub`). No assumption needs changing.
+
+Glue lemmas found missing (all generic, for `ac-quantum`):
+- **G0** purified-distance symmetry for sub-normalized states: `SmoothingEvent` bounds `purifiedDist (cq ρ) ρ̃`,
+  while `ball` needs `purifiedDist ρ̃ ρ`. physlib's `MState.fidelity_symm` is sorry-free and uses only positivity,
+  so it adapts.
+- **G1** `SmoothingEvent` takes an event on the block index, while the sampling event lives on `(x, y)` of a
+  classical state. This needs `cq` with `1 × 1` blocks equal to `diagonal`, and reindex-invariance of
+  `purifiedDist`, `ball` and `Hmax`.
+- **G2** measuring then tracing out keeps sub-normalization and the trace (`postMeas_traceLeft_sub`).
+- **G4** `behind_cq`: the chain rule's output is the `cq` form `LeftoverHash` takes.
+- **G5** classical: `∑_{λ ≤ mν} C(m, λ) ≤ e^{m h(ν)}` for `ν ≤ ½`.
+
+Seeds independent of everything else enter the side information by data processing, since appending an independent
+register is a channel. Restriction to Bob's tag check uses `RestrictEvent`'s second form (Bob's raw key
+forgotten).

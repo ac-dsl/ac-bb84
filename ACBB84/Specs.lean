@@ -385,8 +385,6 @@ protocol post where
     state au : Seed m t <-$ uniform (Seed m t)       -- authentication of the raw key
     state aliceSent : Bool := false
     state answered : Bool := false
-    state θb : Bits n := fun _ => false              -- Bob's bases, once heard
-    state finalA : Option (Option (Bits ℓ)) := none
 
     on out.Start =>
       when aliceSent: reply out.Started
@@ -394,26 +392,24 @@ protocol post where
       qm.Prepare (x, θ)
       reply out.Started
     on out.Get =>
+      -- nothing is cached: every answer is recomputed from the messages delivered
       when not aliceSent: reply out.Key none
-      when finalA is none:
-        when not answered:
-          heard <- ba.Receive
-          when heard is none: reply out.Key none
-          θb := heard value
-          answered := true
-          ab.Send (aliceMsg x θ π pa au (heard value))
-        verdict <- vb.Receive
-        when verdict is none: reply out.Key none
-        let k := if verdict value then aliceKey x θ π pa θb else none
-        finalA := some k
-        reply out.Key k
-      reply out.Key (finalA value)
+      heard <- ba.Receive
+      when heard is none: reply out.Key none
+      let θb := heard value
+      when not answered:
+        answered := true
+        ab.Send (aliceMsg x θ π pa au θb)
+      verdict <- vb.Receive
+      when verdict is none: reply out.Key none
+      when verdict value: reply out.Key (aliceKey x θ π pa θb)
+      reply out.Key none
 
   converter bob at B :=
     state θ' : Bits n <-$ uniform (Bits n)           -- his bases
     state y : Bits n := fun _ => false               -- his outcomes
     state measured : Bool := false
-    state finalB : Option (Option (Bits ℓ)) := none
+    state judged : Bool := false
 
     on out.Start =>
       when measured: reply out.Started
@@ -425,14 +421,13 @@ protocol post where
       reply out.Started
     on out.Get =>
       when not measured: reply out.Key none
-      when finalB is none:
-        heard <- ab.Receive
-        when heard is none: reply out.Key none
-        let (ok, k) := bobFinish y θ' (heard value)
+      heard <- ab.Receive
+      when heard is none: reply out.Key none
+      let (ok, k) := bobFinish y θ' (heard value)
+      when not judged:
+        judged := true
         vb.Send ok
-        finalB := some k
-        reply out.Key k
-      reply out.Key (finalB value)
+      reply out.Key k
 
 /-! ## The claims
 
