@@ -149,7 +149,7 @@ answers, `2^{-t} · tr σ`; after, the gap of completing with Bob's own key vers
 
 ## Gate P3b result (2026-11-18): passed
 
-Probe `ac-quantum/ACQuantum/ProbeChain.lean` (scratch, not in the build). TL17's chain is written over abstract cq
+Probe `plans/tl17_chain.probe.lean.txt` (compile it as `ACQuantum/ProbeChain.lean` in ac-quantum). TL17's chain is written over abstract cq
 states with the real `QIFacts` statements:
 - the uncertainty relation, then data processing on Bob's side (`hmin_ge`);
 - smoothing an unlikely event, with the support bound (`hmax_le`);

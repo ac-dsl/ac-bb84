@@ -1,0 +1,87 @@
+import ACQuantum.Assumptions
+open HermitianMat
+open scoped Matrix ComplexOrder
+noncomputable section
+namespace ACQuantum
+
+/-! TL17's chain, abstractly (gate P3b). Glue lemmas are `sorry`: they are what this probe looks for. -/
+
+section
+variable {P X A R S Y : Type} [Fintype P] [DecidableEq P] [Fintype X] [DecidableEq X] [Fintype A] [DecidableEq A]
+  [Fintype R] [DecidableEq R] [Fintype S] [DecidableEq S] [Fintype Y] [DecidableEq Y]
+
+/-- The post-measurement blocks of the uncertainty relation. -/
+def postMeas (τ : P → HermitianMat (A × (R × S)) ℂ) (F : P → X → Matrix A A ℂ) (p : P) (x : X) :
+    HermitianMat (R × S) ℂ :=
+  ((τ p).conj (Matrix.kronecker (F p x) (1 : Matrix (R × S) (R × S) ℂ))).traceLeft
+
+/-- G2 (glue): measuring and tracing out keeps a sub-normalized state sub-normalized, with the same trace. -/
+theorem postMeas_traceLeft_sub (τ : P → HermitianMat (A × (R × S)) ℂ) (F : P → X → Matrix A A ℂ)
+    (hF : ∀ p, ∑ x, (F p x)ᴴ * F p x = 1) (hτ : SubNormalized (cq τ)) :
+    SubNormalized (cq fun x => cq fun p => (postMeas τ F p x).traceLeft) ∧
+      (cq fun x => cq fun p => (postMeas τ F p x).traceLeft).trace = (cq τ).trace := sorry
+
+/-- **Step U + DP**: the uncertainty relation, then Bob's measurement on his side (data processing). -/
+theorem hmin_ge (hQI : QIFacts) (τ : P → HermitianMat (A × (R × S)) ℂ) (q : P ≃ P) (F : P → X → Matrix A A ℂ)
+    (c ε : ℝ) (N : ℝ) (hτ : SubNormalized (cq τ)) (hε0 : 0 ≤ ε) (hε : ε < √(cq τ).trace)
+    (hq : ∀ p, τ (q p) = τ p) (hF : ∀ p, ∑ x, (F p x)ᴴ * F p x = 1) (hc : 0 < c)
+    (hcq : ∀ p x z, (1 : HermitianMat A ℂ).conj (F (q p) x * (F p z)ᴴ) ≤ c • 1)
+    (Λ : CPTPMap (P × S) (P × Y))
+    (hmax : HmaxSmooth ε (cq fun x => Λ.toHPMap (cq fun p => (postMeas τ F p x).traceLeft)) ≤ (N : EReal)) :
+    ((Real.log (1 / c) - N : ℝ) : EReal) ≤ HminSmooth ε (cq fun x => cq fun p => (postMeas τ F p x).traceRight) := by
+  have hU := hQI.uncertainty τ q F c ε hτ hε0 hε hq hF hc hcq
+  obtain ⟨hsub, htr⟩ := postMeas_traceLeft_sub τ F hF hτ
+  have hDP := (hQI.dataProcessing (fun x => cq fun p => (postMeas τ F p x).traceLeft) Λ ε hsub hε0
+    (by rw [htr]; exact hε)).2
+  have hS : HmaxSmooth ε (cq fun x => cq fun p => (postMeas τ F p x).traceLeft) ≤ (N : EReal) := hDP.trans hmax
+  -- `log(1/c) ≤ Hmin + Hmax ≤ Hmin + N`
+  have h2 := hU.trans (add_le_add_right hS _)
+  rw [EReal.coe_sub]
+  exact EReal.sub_le_of_le_add' (h2.trans_eq (add_comm _ _))
+end
+
+/-! ## Step H: the max-entropy of the classical state, from the sampling event -/
+
+section
+variable {X Y : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
+
+/-- G0 (glue): the purified distance is symmetric (physlib's `MState.fidelity_symm`, for sub-normalized states). -/
+theorem purifiedDist_comm (ρ σ : HermitianMat X ℂ) (hρ : 0 ≤ ρ) (hσ : 0 ≤ σ) :
+    purifiedDist ρ σ = purifiedDist σ ρ := sorry
+
+/-- **Step H**: a classical state (blocks `ρ x` diagonal on `Y`) whose event `Ω` (here: on the block index, the
+form `SmoothingEvent` takes) has probability at most `ε²`, and outside which each `y` leaves at most `N` values of
+`x`, has smooth max-entropy at most `log N`. -/
+theorem hmax_le (hQI : QIFacts) (p : X × Y → ℝ) (hp : 0 ≤ p) (h1 : ∑ i, p i ≤ 1)
+    (Ω : X × Y → Prop) [DecidablePred Ω] (ε : ℝ) (hε0 : 0 ≤ ε) {N : ℕ}
+    (hN : ∀ y, (Finset.univ.filter fun x => ¬ Ω (x, y) ∧ p (x, y) ≠ 0).card ≤ N)
+    (hΩ : (∑ i, if Ω i then p i else 0) ≤ ε ^ 2) (hlt : (∑ i, if Ω i then p i else 0) < ∑ i, p i) :
+    HmaxSmooth ε (diagonal ℂ p) ≤ ((Real.log N : ℝ) : EReal) := by
+  -- `SmoothingEvent` is stated for an event on the block index of a cq state: blocks `1 × 1` on `Unit`.
+  set ρ : X × Y → HermitianMat Unit ℂ := fun i => diagonal ℂ fun _ => p i
+  have hsm := hQI.smoothing ρ Ω sorry sorry
+  -- G1 (glue): `cq` with `1 × 1` blocks is `diagonal`, reindexed by `X × Y ≃ (X × Y) × Unit`.
+  sorry
+end
+
+/-! ## Steps C, R: the tag's bits (chain rule) and Bob's check (restriction) -/
+
+section
+variable {T X B : Type} [Fintype T] [DecidableEq T] [Fintype X] [DecidableEq X] [Fintype B] [DecidableEq B]
+
+/-- **Step C**: revealing the tag costs at most its length. The blocks `ρ t` are the state with tag `t`. -/
+theorem hmin_tag (hQI : QIFacts) (ρ : T → HermitianMat (X × B) ℂ) (ε h : ℝ) (hρ : SubNormalized (cq ρ))
+    (hε0 : 0 ≤ ε) (hε : ε < √(cq ρ).trace) (hh : (h : EReal) ≤ HminSmooth ε (∑ t, ρ t)) :
+    ((h - Real.log (Fintype.card T) : ℝ) : EReal) ≤ HminSmooth ε ((cq ρ).reindex (Equiv.behind T X B)) := by
+  have := hQI.chainRule ρ ε hρ hε0 hε
+  -- `h - log|T| ≤ Hmin(∑ρ) - log|T| ≤ Hmin(cq ρ, behind)`
+  rw [EReal.coe_sub]
+  exact (EReal.sub_le_sub hh le_rfl).trans this
+
+/-- G4 (glue): the chain rule's output, a cq state over `X` with `T` in the side information, is `cq` over `X`
+(the form `LeftoverHash` takes). -/
+theorem behind_cq (σ : T → X → HermitianMat B ℂ) :
+    (cq fun t => cq fun x => σ t x).reindex (Equiv.behind T X B) = cq fun x => cq fun t => σ t x := sorry
+end
+
+end ACQuantum
