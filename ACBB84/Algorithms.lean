@@ -5,19 +5,20 @@ The bricks the specification (`AcBB84/Specs.lean`) uses by name. The quantum one
 preparing and measuring in the two BB84 bases — are `AcQuantum.Bricks`; these are the classical ones,
 ordinary Lean functions:
 
-* **sifting** keeps the positions where Alice's and Bob's bases agree; of those, the ones Bob chose
-  for testing are compared in public, and the rest form the raw key. (The vocabulary — sifting,
+* **sifting** keeps the first `m + k` positions where Alice's and Bob's bases agree; of those, a uniformly
+  chosen `k` are tested, and the rest form the raw key. (The vocabulary — sifting,
   bases, test positions — follows `adomasbaliuka/formal-qkd`'s `Sifting.lean`; here the strings have
   a fixed length `n`, so that a quantum system can hold them, and the functions are total.)
 * **hashing**: one family serves both privacy amplification and the authentication of Alice's raw
   key, `h_{A,b}(r) = A·r ⊕ b` over GF(2) — strongly universal, and, because the offset `b` is uniform,
   its output is uniform whatever `r` is.
-* **finishing**: what Alice and Bob compute from the message they receive.
+* **finishing**: what Alice and Bob compute from the messages they receive: Bob sends his bases, Alice
+  answers with hers, the test set, her test bits, the seeds and a tag, and Bob returns his verdict.
 
 The protocol is Tomamichel–Leverrier's (arXiv:1506.08458) prepare-and-measure BB84 with error
 *detection*: any error on a test position aborts, so no error correction is needed, and Bob checks his
-raw key against Alice's with the tag. Its parameters: `n` qubits, a raw key of `m` bits, a final key
-of `ℓ` bits, a tag of `t` bits.
+raw key against Alice's with the tag. Its parameters: `n` qubits, `k` tests, a raw key of `m` bits, a final
+key of `ℓ` bits, a tag of `t` bits.
 -/
 import ACQuantum.Qubits
 import Mathlib.Data.Fintype.Pi
@@ -192,129 +193,113 @@ theorem hash_collisions {x x' : Bits m} (hx : x ≠ x') :
 
 end universal
 
-/-! ## Sifting -/
+/-! ## Sifting and testing (TL17 §7, Table 5)
 
-/-- Position `i` goes into the raw key: the bases agree, and it is not tested. -/
-def sifted (θ θ' T : Bits n) (i : Fin n) : Bool := θ i == θ' i && !T i
+Alice keeps the first `m + k` positions where the bases agree (`sift`), tests a uniformly chosen `k` of them
+(`testIdx`), and keeps the other `m` as the raw key (`keyIdx`). The test set indexes the sifted positions, so it is
+drawn once the bases are known: by Alice, after Bob's bases arrive. -/
 
-/-- Position `i` is compared in public: the bases agree, and it is tested. -/
-def tested (θ θ' T : Bits n) (i : Fin n) : Bool := θ i == θ' i && T i
+/-- A test set: `k` of the `m + k` sifted positions. -/
+abbrev TestSet (m k : ℕ) := {π : Finset (Fin (m + k)) // π.card = k}
 
-/-- The raw key's positions, in order. -/
-def keyPositions (θ θ' T : Bits n) : List (Fin n) := (List.finRange n).filter (sifted θ θ' T)
+instance instNonemptyTestSet (m k : ℕ) : Nonempty (TestSet m k) :=
+  ⟨⟨Finset.univ.map (Fin.natAddEmb m), by simp⟩⟩
 
-/-- **The raw key**: the bits at the first `m` sifted positions — `none` if there are fewer. -/
-def rawKey (m : ℕ) (x θ θ' T : Bits n) : Option (Bits m) :=
-  let ps := keyPositions θ θ' T
-  if h : m ≤ ps.length then some fun j => x (ps.get ⟨j, lt_of_lt_of_le j.isLt h⟩) else none
+/-- The test positions, in order. -/
+def testIdx {m k : ℕ} (π : TestSet m k) : Fin k → Fin (m + k) := π.1.orderEmbOfFin π.2
 
-/-- Bob's outcomes, on his test positions only (the rest blanked). -/
-def onTests (T y : Bits n) : Bits n := fun i => T i && y i
+/-- The raw key's positions, in order: the sifted positions not tested. -/
+def keyIdx {m k : ℕ} (π : TestSet m k) : Fin m → Fin (m + k) :=
+  (π.1ᶜ).orderEmbOfFin (by rw [Finset.card_compl, π.2, Fintype.card_fin]; omega)
 
-/-- **The test**: on every tested position, Bob saw what Alice sent. -/
-def passes (x yT θ θ' T : Bits n) : Bool :=
-  (List.finRange n).all fun i => !tested θ θ' T i || x i == yT i
+/-- The positions where the bases agree, in order. -/
+def agree (θ θ' : Bits n) : List (Fin n) := (List.finRange n).filter fun i => θ i == θ' i
+
+/-- **Sifting**: the first `m + k` positions where the bases agree, `none` if there are fewer. -/
+def sift (m k : ℕ) (θ θ' : Bits n) : Option (Fin (m + k) → Fin n) :=
+  let ps := agree θ θ'
+  if h : m + k ≤ ps.length then some fun j => ps.get ⟨j, lt_of_lt_of_le j.isLt h⟩ else none
+
+/-- The raw key read from `z`: its bits at the key positions. -/
+def rawKey {m k : ℕ} (z : Bits n) (s : Fin (m + k) → Fin n) (π : TestSet m k) : Bits m := fun j => z (s (keyIdx π j))
+
+/-- The test bits read from `z`. -/
+def testBits {m k : ℕ} (z : Bits n) (s : Fin (m + k) → Fin n) (π : TestSet m k) : Bits k :=
+  fun j => z (s (testIdx π j))
+
+/-- A sifted position's bases agree. -/
+theorem sift_agree {m k : ℕ} {θ θ' : Bits n} {s : Fin (m + k) → Fin n} (h : sift m k θ θ' = some s) (j) :
+    θ (s j) = θ' (s j) := by
+  dsimp only [sift] at h
+  split_ifs at h with hl
+  cases h
+  have hmem := List.get_mem (agree θ θ') ⟨j, lt_of_lt_of_le j.isLt hl⟩
+  simpa [agree] using (List.mem_filter.1 hmem).2
 
 /-! ## The messages -/
 
-/-- **Bob's message**: his bases, the positions he tests, and his outcomes there. -/
-abbrev BobMsg (n : ℕ) := Bits n × Bits n × Bits n
+/-- **Bob's message**: his bases (he has measured). -/
+abbrev BobMsg (n : ℕ) := Bits n
 
-/-- **Alice's message**: her bases, her verdict, the two seeds, and the tag of her raw key. -/
-abbrev AliceMsg (n m ℓ t : ℕ) := Bits n × Bool × Seed m ℓ × Seed m t × Bits t
+/-- **Alice's message**: her bases, the test set, her bits there, the two seeds, and the tag of her raw key. -/
+abbrev AliceMsg (n m k ℓ t : ℕ) := Bits n × TestSet m k × Bits k × Seed m ℓ × Seed m t × Bits t
 
-instance instDecidableEqBobMsg (n : ℕ) : DecidableEq (BobMsg n) :=
-  inferInstanceAs (DecidableEq (Bits n × Bits n × Bits n))
-instance instFintypeBobMsg (n : ℕ) : Fintype (BobMsg n) :=
-  inferInstanceAs (Fintype (Bits n × Bits n × Bits n))
-instance instNonemptyBobMsg (n : ℕ) : Nonempty (BobMsg n) :=
-  ⟨(fun _ => false, fun _ => false, fun _ => false)⟩
+instance instNonemptyAliceMsg (n m k ℓ t : ℕ) : Nonempty (AliceMsg n m k ℓ t) :=
+  ⟨(fun _ => false, Classical.ofNonempty, fun _ => false, Classical.ofNonempty, Classical.ofNonempty,
+    fun _ => false)⟩
 
-instance instDecidableEqAliceMsg (n m ℓ t : ℕ) : DecidableEq (AliceMsg n m ℓ t) :=
-  inferInstanceAs (DecidableEq (Bits n × Bool × Seed m ℓ × Seed m t × Bits t))
-instance instFintypeAliceMsg (n m ℓ t : ℕ) : Fintype (AliceMsg n m ℓ t) :=
-  inferInstanceAs (Fintype (Bits n × Bool × Seed m ℓ × Seed m t × Bits t))
-instance instNonemptyAliceMsg (n m ℓ t : ℕ) : Nonempty (AliceMsg n m ℓ t) :=
-  ⟨(fun _ => false, false, Classical.ofNonempty, Classical.ofNonempty, fun _ => false)⟩
+/-- **Alice answers Bob's bases**: her message, the test bits and tag read from her bits. -/
+def aliceMsg {m k ℓ t : ℕ} (x θ : Bits n) (π : TestSet m k) (pa : Seed m ℓ) (au : Seed m t) (θ' : BobMsg n) :
+    AliceMsg n m k ℓ t :=
+  match sift m k θ θ' with
+  | some s => (θ, π, testBits x s π, pa, au, hash au (rawKey x s π))
+  | none => (θ, π, fun _ => false, pa, au, fun _ => false)
 
-/-- **Alice finishes**, from Bob's message: her message to Bob, and her key, if she accepts. -/
-def aliceFinish (x θ : Bits n) (pa : Seed m ℓ) (au : Seed m t) (b : BobMsg n) :
-    AliceMsg n m ℓ t × Option (Bits ℓ) :=
-  let (θ', T, yT) := b
-  match rawKey m x θ θ' T with
-  | some r =>
-    if passes x yT θ θ' T then ((θ, true, pa, au, hash au r), some (hash pa r))
-    else ((θ, false, pa, au, fun _ => false), none)
-  | none => ((θ, false, pa, au, fun _ => false), none)
+/-- **Alice's key**, should Bob accept: the hash of her raw key, `none` if too few positions are sifted. -/
+def aliceKey {m k ℓ : ℕ} (x θ : Bits n) (π : TestSet m k) (pa : Seed m ℓ) (θ' : BobMsg n) : Option (Bits ℓ) :=
+  (sift m k θ θ').map fun s => hash pa (rawKey x s π)
 
-/-- **Bob finishes**, from Alice's message: his key, if he accepts — Alice accepted, and his raw key
-has her tag. -/
-def bobFinish (y θ' T : Bits n) (a : AliceMsg n m ℓ t) : Option (Bits ℓ) :=
-  let (θ, ok, pa, au, tag) := a
-  if ok then
-    match rawKey m y θ θ' T with
-    | some r => if hash au r == tag then some (hash pa r) else none
-    | none => none
-  else none
+/-- **Bob finishes**, from Alice's message: his verdict (her test bits are his and her tag is his raw key's), and
+his key if he accepts. -/
+def bobFinish {m k ℓ t : ℕ} (y θ' : Bits n) (a : AliceMsg n m k ℓ t) : Bool × Option (Bits ℓ) :=
+  let (θ, π, v, pa, au, tag) := a
+  match sift m k θ θ' with
+  | some s =>
+    if testBits y s π = v ∧ hash au (rawKey y s π) = tag then (true, some (hash pa (rawKey y s π)))
+    else (false, none)
+  | none => (false, none)
 
 /-! ## Honest runs -/
 
-/-- How often an honest run aborts: the probability, over Alice's and Bob's bases and Bob's test
-positions, that fewer than `m` positions are sifted. Nothing else can go wrong when nobody attacks:
-every qubit measured in the basis it was prepared in gives the bit it was prepared with. -/
-noncomputable def honestAbort (n m : ℕ) : ℝ :=
-  ((Finset.univ.filter fun p : Bits n × Bits n × Bits n =>
-      (keyPositions p.1 p.2.1 p.2.2).length < m).card : ℝ) / (Fintype.card (Bits n × Bits n × Bits n))
-
-/-! ## An honest run
-
-Nobody attacks, nothing is lost: every qubit measured in the basis it was prepared in gives its bit.
-Then the test passes, Bob's raw key is Alice's, and the two finish with the same key — unless fewer
-than `m` positions were sifted, which is the only way an honest run aborts (`honestAbort`). -/
+/-- How often an honest run aborts: the probability, over Alice's and Bob's bases, that fewer than `m + k`
+positions are sifted. Nothing else can go wrong when nobody attacks: every qubit measured in the basis it was
+prepared in gives the bit it was prepared with. -/
+noncomputable def honestAbort (n m k : ℕ) : ℝ :=
+  ((Finset.univ.filter fun p : Bits n × Bits n => (agree p.1 p.2).length < m + k).card : ℝ) /
+    (Fintype.card (Bits n × Bits n))
 
 /-- Bob measured honestly: where the bases agree, his outcome is Alice's bit. -/
 def Honest (x y θ θ' : Bits n) : Prop := ∀ i, θ i = θ' i → y i = x i
 
-theorem passes_of_honest {x y θ θ' T : Bits n} (h : Honest x y θ θ') :
-    passes x (onTests T y) θ θ' T = true := by
-  simp only [passes, List.all_eq_true, List.mem_finRange, true_implies]
-  intro i
-  by_cases ht : tested θ θ' T i = true
-  · have hb : θ i = θ' i := by simpa [tested] using (Bool.and_eq_true_iff.1 ht).1
-    have hT : T i = true := (Bool.and_eq_true_iff.1 ht).2
-    simp [onTests, hT, h i hb]
-  · simp [ht]
+theorem honest_on_sifted {x y θ θ' : Bits n} (h : Honest x y θ θ') {m k : ℕ} {s : Fin (m + k) → Fin n}
+    (hs : sift m k θ θ' = some s) (π : TestSet m k) :
+    testBits y s π = testBits x s π ∧ rawKey y s π = rawKey x s π :=
+  ⟨funext fun _ => h _ (sift_agree hs _), funext fun _ => h _ (sift_agree hs _)⟩
 
-theorem rawKey_honest {x y θ θ' T : Bits n} (h : Honest x y θ θ') (m : ℕ) :
-    rawKey m y θ θ' T = rawKey m x θ θ' T := by
-  unfold rawKey
-  by_cases hm : m ≤ (keyPositions θ θ' T).length
-  · simp only [hm, ↓reduceDIte]
-    congr 1
-    funext j
-    have hmem := List.get_mem (keyPositions θ θ' T) ⟨j, lt_of_lt_of_le j.isLt hm⟩
-    have hs : sifted θ θ' T ((keyPositions θ θ' T).get ⟨j, lt_of_lt_of_le j.isLt hm⟩) = true := by
-      simpa [keyPositions] using (List.mem_filter.1 hmem).2
-    exact h _ (by simpa [sifted] using (Bool.and_eq_true_iff.1 hs).1)
-  · simp [hm]
-
-/-- **An honest run, finished**: if enough positions are sifted, Alice accepts and Bob gets the key
-she gets. -/
-theorem honest_keys_agree {x y θ θ' T : Bits n} (hh : Honest x y θ θ') {m ℓ t : ℕ}
-    (pa : Seed m ℓ) (au : Seed m t) {r : Bits m} (hr : rawKey m x θ θ' T = some r) :
-    let (a, ka) := aliceFinish x θ pa au (θ', T, onTests T y)
-    ka = some (hash pa r) ∧ bobFinish y θ' T a = some (hash pa r) := by
-  simp only [aliceFinish, hr, passes_of_honest hh, ↓reduceIte, bobFinish, rawKey_honest hh, hr,
-    beq_self_eq_true]
-  simp
+/-- **An honest run, finished**: if enough positions are sifted, Bob accepts and gets the key Alice gets. -/
+theorem honest_keys_agree {x y θ θ' : Bits n} (hh : Honest x y θ θ') {m k ℓ t : ℕ} (π : TestSet m k)
+    (pa : Seed m ℓ) (au : Seed m t) {s : Fin (m + k) → Fin n} (hs : sift m k θ θ' = some s) :
+    aliceKey x θ π pa θ' = some (hash pa (rawKey x s π)) ∧
+      bobFinish y θ' (aliceMsg x θ π pa au θ') = (true, some (hash pa (rawKey x s π))) := by
+  obtain ⟨ht, hr⟩ := honest_on_sifted hh hs π
+  simp [aliceKey, aliceMsg, bobFinish, hs, ht, hr]
 
 /-- **The only way an honest run aborts**: too few sifted positions. -/
-theorem honest_abort_iff {x y θ θ' T : Bits n} (hh : Honest x y θ θ') {m ℓ t : ℕ}
+theorem honest_abort_iff {x y θ θ' : Bits n} (hh : Honest x y θ θ') {m k ℓ t : ℕ} (π : TestSet m k)
     (pa : Seed m ℓ) (au : Seed m t) :
-    (aliceFinish x θ pa au (θ', T, onTests T y)).2 = none ↔ rawKey m x θ θ' T = none := by
-  unfold aliceFinish
-  cases hr : rawKey m x θ θ' T with
-  | none => simp [hr]
-  | some r => simp [hr, passes_of_honest hh]
+    (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1 = false ↔ sift m k θ θ' = none := by
+  cases hs : sift m k θ θ' with
+  | none => simp [aliceMsg, bobFinish, hs]
+  | some s => simp [(honest_keys_agree hh π pa au hs).2]
 
 end ACBB84

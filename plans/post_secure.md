@@ -1,0 +1,115 @@
+# post_secure: BB84's post-processing, proved from the named assumptions
+
+## Context
+
+`bb84_secure` follows from `qlayer_secure` (proved) and `post_secure` (`ac-bb84/ACBB84/Specs.lean`, statement only).
+T4 (privacy amplification against quantum side information) is now proved from `LeftoverHash` (`Proofs/T4.lean`,
+≈109k). `post_secure` is the rest of Tomamichel–Leverrier (TL17, arXiv:1506.08458) inside an adaptive, composable
+world: Eve schedules everything, and the simulator `sim` replays BB84 on its own resources, catching up lazily.
+
+The old repository (`old/AC_BB84/AcBB84/Proofs/Post/`, ≈6k lines) only proved the *structural* half. It assumed the
+protocol-level closeness `REALKEYS ~ IDEALKEYS` (exactly what we no longer do) and still needed `maxHeartbeats 0`
+109 times. Its costly part was the lazy simulator: `normS`, `bobCache`, ten ports × steps × invariants. So cost
+control is a first-class goal here. Every stage has a measured gate, and nothing is built at scale before a
+one-port probe meets its budget.
+
+Decided (user, 2026-11-18): **align the spec with TL17**. The test set becomes a uniform `k`-subset of the first
+`m + k` sifted positions, and the other `m` are the raw key. `SamplingBound` (TL17 Lemma 6) then applies as
+stated. We keep error *detection*: a test fails on any error, and there is no error correction (`r = 0`).
+
+## Target theorem
+
+```
+post_secure_of (hQI : QIFacts) (hS : SamplingBound) {ν εs h …} (hν : 0 < ν) … 
+  (hε : εpe ν + εpa ν + 2^{-t} ≤ ε) : post_secure.statement n m ℓ t ε
+```
+- `εpe ν = 2·exp(−m k² ν² / ((m+k)(k+1)))` (nats as in `Assumptions.lean`).
+- `εpa ν = ½·√(2^ℓ · 2^t · e^{−m(log 2 − h(ν))})`, where `log(1/c̄) = log 2` for BB84 bases.
+- `2^{-t}` is the correctness term (the tag), proved from `hash_collisions`.
+- The error is a parameter of the claim, as now; the theorem gives the condition under which it holds.
+
+## Stages (each ends green, measured, committed; gates are stop-and-report points)
+
+### S0 · Spec and algorithms aligned with TL17 (small)
+- `Algorithms.lean`:
+  - test sets become `TestSet m k := {π : Finset (Fin (m+k)) // π.card = k}`;
+  - `siftedPositions` gives the first `m + k` positions where the bases agree;
+  - `rawKey` takes the positions outside `π`, `passes` the positions in `π`;
+  - Bob's message carries `π`.
+- `honestAbort` becomes "fewer than `m + k` sifted". The honest facts are re-proved: `honest_keys_agree` and
+  `honest_abort_iff`.
+- `Specs.lean`: Bob draws `π` uniformly, and `sim` mirrors the change. The bound in the claims' docs follows TL17.
+- Verify: `./build.sh`, `bb84_secure_of` still elaborates, and `qlayer_secure` is untouched.
+
+### S1 · One fused run, two key sources (exact; the old repo's cost centre)
+- Define one hybrid resource `RUN κ`: the post-processing converters fused with `QMEAS`, `AUTH`, `AUTHR` and the key
+  bookkeeping, with three key sources `κ ∈ {real, mid, ideal}`:
+  - `real`: Alice gets `hash pa rA` and Bob gets what `bobFinish` gives;
+  - `mid`: Bob gets Alice's key whenever he accepts;
+  - `ideal`: one uniform key for both, drawn lazily at the first release.
+- Prove `real world ≡ RUN real` by one `Resource.Hom` per party (the `qlayer_secure` route: `hom_attach_of_ports`,
+  code evaluated once, `toProg_bind`).
+- Prove `sim ⋈ KEY ≡ RUN ideal` by a Hom whose state map **catches up**: it performs what `KEY`'s pending flags say
+  Alice and Bob did. Lazy and eager agree because Eve sees nothing until she acts, and `sim` catches up first.
+- **Gate P1 (probe first):** one port (`ba.Deliver`, the richest) of the catch-up Hom, on footprints. Budget: ≤ 60k
+  for the port and no heartbeat overrides. If it misses, stop and report the profile before building the other nine.
+
+### S2 · Correctness: `RUN real` → `RUN mid`, error `2^{-t}` (T4 pattern, classical event)
+- Budget: the gap of releasing Bob's own key versus Alice's. It opens only at Alice's finish, when the tag is
+  computed.
+- `au` is drawn independently and Bob's raw key is fixed before `au` is sent, so the gap is at most
+  `Pr[rA ≠ rB ∧ hash au rA = hash au rB] ≤ 2^{-t}`, by `hash_collisions` (already proved).
+- Reuse: `Budget.ofRelease`/`ofReleaseFix` (`ac-quantum/ACQuantum/ReleaseGap.lean`), `actH_comm`/`spend_eve`-style
+  lemmas, `actH_seq`/`actH_release` (`ac-helpers/ACHelpers/Target/Seq.lean`).
+
+### S3 · Secrecy: `RUN mid` → `RUN ideal`, error `εpe + εpa` (TL17 Prop. 11, the mathematics)
+- **S3a · Source replacement** (exact, quantum). Alice's `x` uniform, `θ` uniform and `prepBB84 x θ` equal EPR pairs
+  with Alice measuring her halves in `θ` *when she needs `x`* (her finish), and Eve gets the other halves.
+  - Proved per qubit (the T2/T3 algebra), then n-fold.
+  - Then a Hom whose state map measures Alice's halves: virtual → real.
+- **S3b · The gap at release**, for every reachable virtual state. The `Reach` predicate of the budget is "a
+  virtual-protocol state after an arbitrary channel of the distinguisher". At Alice's finish the release gap is at
+  most `2(εpe + εpa)`, by TL17's chain:
+  - uncertainty relation (`c̄ = ½`);
+  - sampling bound (zero test errors ⇒ fewer than `mν` key errors, except with probability `εpe`) with
+    `SmoothingEvent` and `RestrictEvent`;
+  - `Hmax_diagonal_le` (the support ⇒ `m·h(ν)`);
+  - `ChainRule` (the tag's `t` bits; Bob's message is classical);
+  - `DataProcessing`;
+  - `LeftoverHash`, reusing T4's `start`/`core` technique (`ACBB84/Proofs/T4.lean`: one map `E` after two cq states,
+    `core_m` by entries).
+- **Gate P3a (probe):** the one-qubit EPR identity plus the n-fold lift.
+- **Gate P3b (probe):** a written-out TL17 inequality chain against our `Entropy.lean` definitions, as a Lean
+  statement with `sorry`s per step. It checks that the assumptions compose as stated, before any protocol work.
+  - Risk: a mismatch between `cq`/`reindex` shapes and what the chain needs.
+  - If a statement in `Assumptions.lean` turns out unusable as written, stop and report: it is a hypothesis of the
+    final theorem.
+
+### S4 · Availability within `honestAbort` (classical-heavy)
+- With the blockers (`forwardM`, `deliver`, `deliverR`, `release`), an honest run gives both parties the same key
+  unless fewer than `m + k` positions are sifted.
+- This is a Hom/coupling argument with matching-basis measurement facts (`prep_meas_same`, `honest_keys_agree`).
+
+### S5 · Assembly
+- `post_secure_of`, then `bb84_secure` from the assumptions via `bb84_secure_of`; `#print axioms` gives the
+  standard three.
+
+## Order and why
+1. S0, then gates P3b and P1. The two probes go first: P3b is the mathematical risk and P1 the cost risk (the old
+   pain point). Each reports measurements before scaling.
+2. Then S3a, S1, S2, S3b, S4, S5.
+3. Each stage updates `ac-bb84/AGENTS.md` (state table), and `ac-helpers`/`ac-quantum` notes for generic lemmas.
+   Generic lemmas go to the package they belong to (fold first, AGENTS rule 7).
+
+## Cost rules (from T4 and the qlayer leaves)
+- Footprint resources; evaluate the codes once (`whiskerLeft_writeAll_actH`, `HRes.whiskerLeft_writeAll_step`). No
+  hand unsealing, no `maxHeartbeats 0`.
+- Build only via `build.sh`. Measure each declaration with `#count_heartbeats in` (scratch copy) and record it in
+  the AGENTS table.
+- Matrix identities only on small cores, as T4 does. When model terms meet assumption terms, give explicit types
+  (the `Fintype.ofFinite`/`Classical.decEq` pitfall).
+
+## Verification
+- `./build.sh` in ac-bb84 and ac-quantum, `../ac-core/scripts/stack.sh` after ac-helpers changes.
+- `#print axioms ACBB84.post_secure_of`.
+- The per-stage heartbeat table, recorded in `ac-bb84/AGENTS.md`.

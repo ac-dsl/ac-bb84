@@ -14,7 +14,7 @@ authenticating, privacy amplification) built on the quantum layer and the classi
 pipeline `bb84` composes them, and its claim is proved by the language.
 
 The operations the protocol applies by name are Lean definitions: `prepBB84`, `measBB84` and
-`vacuum` (quantum, `AcQuantum.Bricks`), `aliceFinish`, `bobFinish`, `onTests` and `honestAbort`
+`vacuum` (quantum, `AcQuantum.Bricks`), `aliceMsg`, `aliceKey`, `bobFinish` and `honestAbort`
 (classical, `AcBB84/Algorithms.lean`).
 -/
 import ACLang
@@ -297,36 +297,42 @@ blocking forwardM (n : ℕ) for E of QMEAS n :=
     E.Pass
     reply out.Done
 
--- Eve lets each party have the key as soon as BB84, run without her, would give it: Alice once
--- Bob's message has reached her, Bob once Alice's has reached him. Each `Flush` carries everything
+-- Eve lets each party have the key as soon as BB84, run without her, would give it: Bob once Alice's
+-- message has reached him, Alice once Bob's verdict has reached her. Each `Flush` carries everything
 -- sent since the last one.
 blocking release (ℓ : ℕ) for E of KEY ℓ :=
   interface out : Flush => Done
   state aliceSent : Bool := false
   state arrived : Bool := false
   state bobMeasured : Bool := false
+  state baDone : Bool := false
+  state answered : Bool := false
+  state abDone : Bool := false
+  state judged : Bool := false
   state toAlice : Bool := false
-  state aliceDone : Bool := false
   state toBob : Bool := false
   on out.Flush =>
-    (sA, gA, sB, _) <- E.Look
+    (sA, gA, sB, gB) <- E.Look
     -- what happened since the last flush
     when sA: aliceSent := true
     when sB and arrived: bobMeasured := true
-    when gA and toAlice: aliceDone := true
+    when gA and baDone: answered := true
+    when gB and abDone: judged := true
     -- what this flush carries
     when aliceSent: arrived := true
-    when bobMeasured and not toAlice:
-      toAlice := true
-      E.ToAlice true
-    when aliceDone and not toBob:
+    when bobMeasured: baDone := true
+    when answered: abDone := true
+    when abDone and not toBob:
       toBob := true
       E.ToBob true
+    when judged and not toAlice:
+      toAlice := true
+      E.ToAlice true
     reply out.Done
 
 /-! ## How, first: the quantum layer -/
 
-variable (n m ℓ t : ℕ)
+variable (n m k ℓ t : ℕ)
 
 protocol qlayer where
   assumes qc : QCHAN n
@@ -366,17 +372,21 @@ where
 
 protocol post where
   assumes qm : QMEAS n
-  assumes ab : AUTH (AliceMsg n m ℓ t)
+  assumes ab : AUTH (AliceMsg n m k ℓ t)
   assumes ba : AUTHR (BobMsg n)
+  assumes vb : AUTHR Bool
   builds key : KEY ℓ
 
   converter alice at A :=
     state x : Bits n <-$ uniform (Bits n)            -- her bits
     state θ : Bits n <-$ uniform (Bits n)            -- her bases
+    state π : TestSet m k <-$ uniform (TestSet m k)  -- the test set
     state pa : Seed m ℓ <-$ uniform (Seed m ℓ)       -- privacy amplification
     state au : Seed m t <-$ uniform (Seed m t)       -- authentication of the raw key
     state aliceSent : Bool := false
-    state aliceKey : Option (Option (Bits ℓ)) := none
+    state answered : Bool := false
+    state θb : Bits n := fun _ => false              -- Bob's bases, once heard
+    state finalA : Option (Option (Bits ℓ)) := none
 
     on out.Start =>
       when aliceSent: reply out.Started
@@ -385,21 +395,25 @@ protocol post where
       reply out.Started
     on out.Get =>
       when not aliceSent: reply out.Key none
-      when aliceKey is none:
-        heard <- ba.Receive
-        when heard is none: reply out.Key none
-        let (toBob, k) := aliceFinish x θ pa au (heard value)
-        ab.Send toBob
-        aliceKey := some k
+      when finalA is none:
+        when not answered:
+          heard <- ba.Receive
+          when heard is none: reply out.Key none
+          θb := heard value
+          answered := true
+          ab.Send (aliceMsg x θ π pa au (heard value))
+        verdict <- vb.Receive
+        when verdict is none: reply out.Key none
+        let k := if verdict value then aliceKey x θ π pa θb else none
+        finalA := some k
         reply out.Key k
-      reply out.Key (aliceKey value)
+      reply out.Key (finalA value)
 
   converter bob at B :=
     state θ' : Bits n <-$ uniform (Bits n)           -- his bases
-    state T : Bits n <-$ uniform (Bits n)            -- the positions he tests
     state y : Bits n := fun _ => false               -- his outcomes
     state measured : Bool := false
-    state bobKey : Option (Option (Bits ℓ)) := none
+    state finalB : Option (Option (Bits ℓ)) := none
 
     on out.Start =>
       when measured: reply out.Started
@@ -407,22 +421,24 @@ protocol post where
       when outcome is none: reply out.Started
       y := outcome value
       measured := true
-      ba.Send (θ', T, onTests T y)
+      ba.Send θ'
       reply out.Started
     on out.Get =>
       when not measured: reply out.Key none
-      when bobKey is none:
+      when finalB is none:
         heard <- ab.Receive
         when heard is none: reply out.Key none
-        let k := bobFinish y θ' T (heard value)
-        bobKey := some k
+        let (ok, k) := bobFinish y θ' (heard value)
+        vb.Send ok
+        finalB := some k
         reply out.Key k
-      reply out.Key (bobKey value)
+      reply out.Key (finalB value)
 
 /-! ## The claims
 
 Their errors are parameters: what bounds them is not assumed here. `qlayer_secure` is exact. For
-`post_secure`, the bound is Tomamichel and Leverrier's (arXiv:1506.08458, Thm. 2) and rests on two
+`post_secure`, the bound is Tomamichel and Leverrier's (arXiv:1506.08458, Thm. 3 with `r = 0`, plus `2^{-t}` for
+correctness, Thm. 2; the protocol is their prepare-and-measure one, §7, with error detection) and rests on two
 facts about *states*, not about this protocol — an entropic uncertainty relation that bounds what Eve
 knows of the raw key from the test, and the quantum leftover hash lemma — which are proved, or
 assumed, where they are used. With nobody attacking, BB84 still fails when too few positions are sifted:
@@ -434,29 +450,32 @@ example : Prop := qlayer_secure.statement n
 
 
 claim post_secure :
-  [ qm : QMEAS n, [ ab : AUTH (AliceMsg n m ℓ t), ba : AUTHR (BobMsg n) ] ]
+  [ qm : QMEAS n, [ ab : AUTH (AliceMsg n m k ℓ t), [ ba : AUTHR (BobMsg n), vb : AUTHR Bool ] ] ]
     -[ post, (ε) ]->  key : KEY ℓ
-    available within (honestAbort n m)
+    available within (honestAbort n m k)
 where
   -- Eve's view of the real world, made from the ideal one: run BB84 on resources of its own,
   -- catching up on what Alice and Bob have done whenever Eve acts, and tell the key resource,
   -- when a party could finish, whether it accepts.
-  simulator sim uses [ qm : QMEAS n, ab : AUTH (AliceMsg n m ℓ t), ba : AUTHR (BobMsg n) ] :=
+  simulator sim uses [ qm : QMEAS n, ab : AUTH (AliceMsg n m k ℓ t), ba : AUTHR (BobMsg n), vb : AUTHR Bool ] :=
     state x : Bits n <-$ uniform (Bits n)
     state θ : Bits n <-$ uniform (Bits n)
+    state π : TestSet m k <-$ uniform (TestSet m k)
     state pa : Seed m ℓ <-$ uniform (Seed m ℓ)
     state au : Seed m t <-$ uniform (Seed m t)
     state θ' : Bits n <-$ uniform (Bits n)
-    state T : Bits n <-$ uniform (Bits n)
     state y : Bits n := fun _ => false
     state aliceSent : Bool := false
     state measured : Bool := false
+    state baDone : Bool := false
+    state answered : Bool := false
+    state abDone : Bool := false
+    state judged : Bool := false
     state toAlice : Bool := false
-    state aliceDone : Bool := false
     state toBob : Bool := false
 
     on out.qm.Take =>
-      (sA, gA, sB, _) <- key.Look
+      (sA, gA, sB, gB) <- key.Look
       when sA and not aliceSent:
         aliceSent := true
         qm.Prepare (x, θ)
@@ -465,14 +484,17 @@ where
         when outcome.isSome:
           y := outcome.getD y
           measured := true
-          ba.Send (θ', T, onTests T y)
-      when gA and toAlice and not aliceDone:
-        aliceDone := true
-        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+          ba.Send θ'
+      when gA and baDone and not answered:
+        answered := true
+        ab.Send (aliceMsg x θ π pa au θ')
+      when gB and abDone and not judged:
+        judged := true
+        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
       (was, w) <- qm.Take
       reply out.qm.Taken (was, w)
     on out.qm.Put q =>
-      (sA, gA, sB, _) <- key.Look
+      (sA, gA, sB, gB) <- key.Look
       when sA and not aliceSent:
         aliceSent := true
         qm.Prepare (x, θ)
@@ -481,14 +503,17 @@ where
         when outcome.isSome:
           y := outcome.getD y
           measured := true
-          ba.Send (θ', T, onTests T y)
-      when gA and toAlice and not aliceDone:
-        aliceDone := true
-        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+          ba.Send θ'
+      when gA and baDone and not answered:
+        answered := true
+        ab.Send (aliceMsg x θ π pa au θ')
+      when gB and abDone and not judged:
+        judged := true
+        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
       qm.Put q
       reply out.qm.Done
     on out.qm.Pass =>
-      (sA, gA, sB, _) <- key.Look
+      (sA, gA, sB, gB) <- key.Look
       when sA and not aliceSent:
         aliceSent := true
         qm.Prepare (x, θ)
@@ -497,14 +522,17 @@ where
         when outcome.isSome:
           y := outcome.getD y
           measured := true
-          ba.Send (θ', T, onTests T y)
-      when gA and toAlice and not aliceDone:
-        aliceDone := true
-        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+          ba.Send θ'
+      when gA and baDone and not answered:
+        answered := true
+        ab.Send (aliceMsg x θ π pa au θ')
+      when gB and abDone and not judged:
+        judged := true
+        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
       qm.Pass
       reply out.qm.Done
     on out.ba.Read =>
-      (sA, gA, sB, _) <- key.Look
+      (sA, gA, sB, gB) <- key.Look
       when sA and not aliceSent:
         aliceSent := true
         qm.Prepare (x, θ)
@@ -513,14 +541,17 @@ where
         when outcome.isSome:
           y := outcome.getD y
           measured := true
-          ba.Send (θ', T, onTests T y)
-      when gA and toAlice and not aliceDone:
-        aliceDone := true
-        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+          ba.Send θ'
+      when gA and baDone and not answered:
+        answered := true
+        ab.Send (aliceMsg x θ π pa au θ')
+      when gB and abDone and not judged:
+        judged := true
+        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
       said <- ba.Read
       reply out.ba.Message said
     on out.ba.Deliver =>
-      (sA, gA, sB, _) <- key.Look
+      (sA, gA, sB, gB) <- key.Look
       when sA and not aliceSent:
         aliceSent := true
         qm.Prepare (x, θ)
@@ -529,17 +560,18 @@ where
         when outcome.isSome:
           y := outcome.getD y
           measured := true
-          ba.Send (θ', T, onTests T y)
-      when gA and toAlice and not aliceDone:
-        aliceDone := true
-        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+          ba.Send θ'
+      when gA and baDone and not answered:
+        answered := true
+        ab.Send (aliceMsg x θ π pa au θ')
+      when gB and abDone and not judged:
+        judged := true
+        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
       ba.Deliver
-      when measured and not toAlice:
-        toAlice := true
-        key.ToAlice (aliceFinish x θ pa au (θ', T, onTests T y)).2.isSome
+      when measured: baDone := true
       reply out.ba.Done
     on out.ab.Read =>
-      (sA, gA, sB, _) <- key.Look
+      (sA, gA, sB, gB) <- key.Look
       when sA and not aliceSent:
         aliceSent := true
         qm.Prepare (x, θ)
@@ -548,14 +580,17 @@ where
         when outcome.isSome:
           y := outcome.getD y
           measured := true
-          ba.Send (θ', T, onTests T y)
-      when gA and toAlice and not aliceDone:
-        aliceDone := true
-        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+          ba.Send θ'
+      when gA and baDone and not answered:
+        answered := true
+        ab.Send (aliceMsg x θ π pa au θ')
+      when gB and abDone and not judged:
+        judged := true
+        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
       said <- ab.Read
       reply out.ab.Message said
     on out.ab.Deliver =>
-      (sA, gA, sB, _) <- key.Look
+      (sA, gA, sB, gB) <- key.Look
       when sA and not aliceSent:
         aliceSent := true
         qm.Prepare (x, θ)
@@ -564,27 +599,73 @@ where
         when outcome.isSome:
           y := outcome.getD y
           measured := true
-          ba.Send (θ', T, onTests T y)
-      when gA and toAlice and not aliceDone:
-        aliceDone := true
-        ab.Send (aliceFinish x θ pa au (θ', T, onTests T y)).1
+          ba.Send θ'
+      when gA and baDone and not answered:
+        answered := true
+        ab.Send (aliceMsg x θ π pa au θ')
+      when gB and abDone and not judged:
+        judged := true
+        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
       ab.Deliver
-      when aliceDone and not toBob:
+      when answered and not toBob:
+        abDone := true
         toBob := true
-        key.ToBob (bobFinish y θ' T (aliceFinish x θ pa au (θ', T, onTests T y)).1).isSome
+        key.ToBob (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
       reply out.ab.Done
+    on out.vb.Read =>
+      (sA, gA, sB, gB) <- key.Look
+      when sA and not aliceSent:
+        aliceSent := true
+        qm.Prepare (x, θ)
+      when sB and not measured:
+        outcome <- qm.Measure θ'
+        when outcome.isSome:
+          y := outcome.getD y
+          measured := true
+          ba.Send θ'
+      when gA and baDone and not answered:
+        answered := true
+        ab.Send (aliceMsg x θ π pa au θ')
+      when gB and abDone and not judged:
+        judged := true
+        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+      said <- vb.Read
+      reply out.vb.Message said
+    on out.vb.Deliver =>
+      (sA, gA, sB, gB) <- key.Look
+      when sA and not aliceSent:
+        aliceSent := true
+        qm.Prepare (x, θ)
+      when sB and not measured:
+        outcome <- qm.Measure θ'
+        when outcome.isSome:
+          y := outcome.getD y
+          measured := true
+          ba.Send θ'
+      when gA and baDone and not answered:
+        answered := true
+        ab.Send (aliceMsg x θ π pa au θ')
+      when gB and abDone and not judged:
+        judged := true
+        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+      vb.Deliver
+      when judged and not toAlice:
+        toAlice := true
+        key.ToAlice (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+      reply out.vb.Done
 
 /-! ## BB84: the quantum layer, then post-processing -/
 
 protocol bb84 := qlayer_secure on qc ; post_secure
 
 claim bb84_secure :
-  [ qc : QCHAN n, [ ab : AUTH (AliceMsg n m ℓ t), ba : AUTHR (BobMsg n) ] ]  -[ bb84 ]->  key : KEY ℓ
+  [ qc : QCHAN n, [ ab : AUTH (AliceMsg n m k ℓ t), [ ba : AUTHR (BobMsg n), vb : AUTHR Bool ] ] ]
+    -[ bb84 ]->  key : KEY ℓ
 
 /-- **BB84 is secure if its two steps are**: the pipeline's proof, from the proofs of the steps. -/
-theorem bb84_secure_of (hq : (qlayer_secure.statement n)) (hp : post_secure.statement n m ℓ t ε) :
-    bb84_secure.statement n m ℓ t ε :=
-  bb84_secure.proof n m ℓ t ε hq hp
+theorem bb84_secure_of (hq : (qlayer_secure.statement n)) (hp : post_secure.statement n m k ℓ t ε) :
+    bb84_secure.statement n m k ℓ t ε :=
+  bb84_secure.proof n m k ℓ t ε hq hp
 
 end ACBB84
 
