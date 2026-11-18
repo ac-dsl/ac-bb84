@@ -11,12 +11,14 @@ not, so over arbitrary states the two releases never agree; on these they do.
   the ideal step widened to read the seed, `widen`; the two steps composed into one, `actH_release`; both bodies read
   the key the first one wrote).
 
-What is left is the start: the gap is at most `2ε` initially, the leftover hash lemma's statement about `PA`'s initial
-state (`eps_le`'s hypothesis, Gate G2).
+The start is the leftover hash lemma (Gate G2, `eps_le_of_lhl`): at the start both releases are one map after the
+lemma's two states, the hashed key and a uniform one beside the seed and Eve's qubits, so the gap is at most their
+distance. The hash is universal₂ (`hash_collisions`).
 -/
 import ACBB84.Toys.T4
 
 open ACLang ACQuantum ACQuantum.QSys CategoryTheory MonoidalCategory
+open scoped Kronecker
 
 noncomputable section
 
@@ -222,5 +224,263 @@ theorem eps_le (ε : ℝ)
     (rel₁ n ℓ) (rel₂ n ℓ) (pin n ℓ) (init_pin n ℓ) (pin_comm₂ n ℓ) hstart ?_).dist_le
     (W₁ := PA n ℓ) rfl (toRes₂ n ℓ) D
   exact spend n ℓ
+
+/-! ## The start: the leftover hash lemma (Gate G2)
+
+At the start, both releases are one map `E` (read the key and the seed, write the answer and the fields) after the
+leftover hash lemma's two states (`start₁`, `start₂`): the honest key `hash s x` and a uniform one, beside the seed
+and Eve's qubits. Channels contract the trace norm, so the gap is at most their distance (`gap_start_le`), and their
+matrices are the lemma's (`core₁_m`, `core₂_m`) with Alice's bits beside Eve's qubits as the source (`src`). -/
+
+/-- `PA`'s initial state: Alice's bits and the seed drawn, Eve's qubits prepared, the fields written. -/
+theorem init_comp {D : QSys} (f : Sc n ℓ ⟶ D) : (PA.res n ℓ).init ≫ f =
+    ACLang.sample (BB84.Bits n) fun x => ACLang.sample (Seed n ℓ) fun s =>
+      intro [] [] (prepAvg n x) ≫ writeAll [] (PA.QFields n ℓ) (PA.Fields n ℓ) (x, s, false, none, ()) ≫ f := by
+  simp only [PA.res, PA.hres, HRes.res, PA.init_eq, eval_toProg_comp, AC.Prog.eval_ret]
+  simp only [QCode.toProg, AC.eval_precomp, sampleAt, intro_caseAt_eval, AC.Prog.eval_ret]
+
+abbrev mc₁ : List Use := [.own, .read, .none, .own]
+/-- Both releases from the initial fields, once the key `k` is chosen: the answer and the fields written. -/
+def W (k : BB84.Bits ℓ) (s : Seed n ℓ) : ctx ([] ++ᶜ PA.QFields n ℓ) ⟶ (Pc n ℓ).Out (get n ℓ) ⊗ Sc n ℓ :=
+  (λ_ _).inv ≫ act [false] (PA.QFields n ℓ)
+      ((assocJoin (regs []) [] (regs [] ++ᶜ pick [false] (PA.QFields n ℓ))).hom ≫
+        writeAll [] ([] ++ᶜ pick [false] (PA.QFields n ℓ)) [RegTy.of (BB84.Bits ℓ)] (k, ()) ≫
+          (assocJoin (regs [RegTy.of (BB84.Bits ℓ)]) [] (pick [false] (PA.QFields n ℓ))).inv ≫
+            (writeSide (ctx (regs [RegTy.of (BB84.Bits ℓ)] ++ᶜ [])) (ownT (mc₁) (PA.Fields n ℓ))
+              (fun _ => false, some k, ()) ▷ ctx (pick [false] (PA.QFields n ℓ)))) ≫
+    weave (PA.QFields n ℓ) mc₁ (PA.Fields n ℓ) (fun _ => false, s, false, none, ())
+
+/-- The honest release from the initial fields: the key is the hash. -/
+theorem rel₁_at (x : BB84.Bits n) (s : Seed n ℓ) :
+    writeAll [] (PA.QFields n ℓ) (PA.Fields n ℓ) (x, s, false, none, ()) ≫ rel₁ n ℓ = W n ℓ (hash s x) s := by
+  simp only [rel₁, step₁, HRes.step, PA.hres]
+  rw [← Category.assoc, leftUnitor_inv_naturality, Category.assoc, whiskerLeft_writeAll_actH]
+  simp only [readV, ownV, PA.handle_A_Get_eq, QCode.answerH, QCode.outF, readAll, AC.eval_precomp,
+    AC.Prog.eval_ret, QCode.finishF, QCode.toProg]
+  rfl
+
+/-- The ideal release from the initial fields: the key is drawn. -/
+theorem rel₂_at (x : BB84.Bits n) (s : Seed n ℓ) :
+    writeAll [] (PA.QFields n ℓ) (PA.Fields n ℓ) (x, s, false, none, ()) ≫ rel₂ n ℓ =
+      ACLang.sample (BB84.Bits ℓ) fun k => W n ℓ k s := by
+  simp only [rel₂, step₂, HRes.step, PAU.hres]
+  rw [← Category.assoc, leftUnitor_inv_naturality, Category.assoc, whiskerLeft_writeAll_actH]
+  simp only [readV, ownV, PAU.handle_A_Get_eq, QCode.answerH, QCode.outF, readAll, AC.eval_precomp,
+    QCode.finishF, QCode.toProg, sampleAt, intro_caseAt_eval, AC.Prog.eval_ret]
+  simp only [act, comp_sample, sample_comp, whiskerLeft_sample, sample_whiskerRight, W]
+  rfl
+
+/-- The key and the seed read, then both releases' common end. -/
+def E : AC.reg QSys (BB84.Bits ℓ) ⊗ (AC.reg QSys (Seed n ℓ) ⊗ BB84.Qubits n) ⟶ (Pc n ℓ).Out (get n ℓ) ⊗ Sc n ℓ :=
+  AC.Register.case (λ_ _).inv fun k => (λ_ _).hom ≫
+    AC.Register.case (λ_ _).inv fun s => (λ_ _).hom ≫ (ρ_ _).inv ≫ W n ℓ k s
+
+/-- `E` after the key and the seed prepared: both releases' end. -/
+theorem ins_E (p : 𝟙_ QSys ⟶ BB84.Qubits n) (k : BB84.Bits ℓ) (s : Seed n ℓ) :
+    p ≫ ins s _ ≫ ins k _ ≫ E n ℓ = intro [] [] p ≫ W n ℓ k s := by
+  rw [E, ins_case, Iso.inv_hom_id_assoc, ins_case, Iso.inv_hom_id_assoc, intro_nil, Category.assoc,
+    rightUnitor_inv_naturality_assoc, ← unitors_inv_equal]
+
+/-- The leftover hash lemma's states, prepared: the honest key, and a uniform one, beside the seed and Eve's qubits. -/
+def core₁ : 𝟙_ QSys ⟶ AC.reg QSys (BB84.Bits ℓ) ⊗ (AC.reg QSys (Seed n ℓ) ⊗ BB84.Qubits n) :=
+  ACLang.sample (BB84.Bits n) fun x => ACLang.sample (Seed n ℓ) fun s => prepAvg n x ≫ ins s _ ≫ ins (hash s x) _
+@[inherit_doc core₁]
+def core₂ : 𝟙_ QSys ⟶ AC.reg QSys (BB84.Bits ℓ) ⊗ (AC.reg QSys (Seed n ℓ) ⊗ BB84.Qubits n) :=
+  ACLang.sample (BB84.Bits n) fun x => ACLang.sample (Seed n ℓ) fun s => ACLang.sample (BB84.Bits ℓ) fun k =>
+    prepAvg n x ≫ ins s _ ≫ ins k _
+
+/-- **Both releases at the start are one map after the leftover hash lemma's two states.** -/
+theorem start₁ : (PA.res n ℓ).init ≫ rel₁ n ℓ = core₁ n ℓ ≫ E n ℓ := by
+  rw [init_comp, core₁, sample_comp]
+  refine congrArg _ (funext fun x => ?_)
+  rw [sample_comp]
+  refine congrArg _ (funext fun s => ?_)
+  rw [rel₁_at, ← ins_E]
+  simp only [Category.assoc]
+
+theorem start₂ : (PA.res n ℓ).init ≫ rel₂ n ℓ = core₂ n ℓ ≫ E n ℓ := by
+  rw [init_comp, core₂, sample_comp]
+  refine congrArg _ (funext fun x => ?_)
+  rw [sample_comp]
+  refine congrArg _ (funext fun s => ?_)
+  rw [rel₂_at, comp_sample, sample_comp]
+  refine congrArg _ (funext fun k => ?_)
+  rw [← ins_E]
+  simp only [Category.assoc]
+
+/-- The distinguisher's memory beside a preparation, put on after it. -/
+theorem tensor_after {A B : QSys} (τ : 𝟙_ QSys ⟶ A) (g : 𝟙_ QSys ⟶ B) :
+    (λ_ _).inv ≫ (τ ⊗ₘ g) = g ≫ (λ_ B).inv ≫ (τ ▷ B) := by
+  rw [tensorHom_def', ← Category.assoc, ← leftUnitor_inv_naturality, Category.assoc]
+
+/-- **The gap at the start is at most the trace distance between the leftover hash lemma's two states.** -/
+theorem gap_start_le {A : QSys} (τ : 𝟙_ QSys ⟶ A) :
+    releaseGap (rel₁ n ℓ) (rel₂ n ℓ) A (stateOf ((λ_ _).inv ≫ (τ ⊗ₘ (PA.res n ℓ).init))).m ≤
+      ((stateOf (core₁ n ℓ)).m - (stateOf (core₂ n ℓ)).m).traceNorm := by
+  have e : ∀ (r : Sc n ℓ ⟶ (Pc n ℓ).Out (get n ℓ) ⊗ Sc n ℓ) c, (PA.res n ℓ).init ≫ r = c ≫ E n ℓ →
+      mm (A ◁ r) (stateOf ((λ_ _).inv ≫ (τ ⊗ₘ (PA.res n ℓ).init))).m =
+        mm (E n ℓ ≫ (λ_ _).inv ≫ (τ ▷ _)) (stateOf c).m := by
+    intro r c h
+    rw [← stateOf_m_comp, ← stateOf_m_comp, Category.assoc, ← id_tensorHom, tensorHom_comp_tensorHom,
+      Category.comp_id, h, tensor_after, Category.assoc]
+  rw [releaseGap, e _ _ (start₁ n ℓ), e _ _ (start₂ n ℓ), ← map_sub]
+  exact traceNorm_mm_le _ ((stateOf _).M.H.sub (stateOf _).M.H)
+
+/-- Alice's bits beside Eve's qubits: the blocks of the state the leftover hash lemma hashes. -/
+def src (x : AC.reg QSys (BB84.Bits n)) : HermitianMat (BB84.Qubits n) ℂ :=
+  (Fintype.card (AC.reg QSys (BB84.Bits n)) : ℝ)⁻¹ • (stateOf (prepAvg n x)).M
+
+/-- Sums of indicators, whatever the instances they are stated with. -/
+theorem collapse {T : Type} {inst : Fintype T} (a : T) (f : T → ℂ) (i : ∀ c, Decidable (a = c)) :
+    ∑ c ∈ @Finset.univ T inst, ((RCLike.ofReal (@ite ℝ (a = c) (i c) 1 0) : ℂ) * f c) = f a := by
+  classical
+  rw [Finset.sum_eq_single a (fun c _ hc => by simp [Ne.symm hc]) (by simp)]
+  simp
+
+/-- The honest key's state is the leftover hash lemma's hashed state. -/
+theorem core₁_m : (stateOf (core₁ n ℓ)).m = (cq fun k : AC.reg QSys (BB84.Bits ℓ) => cq fun s : AC.reg QSys (Seed n ℓ) =>
+    (Fintype.card (AC.reg QSys (Seed n ℓ)) : ℝ)⁻¹ •
+      ∑ x ∈ Finset.univ.filter (fun x : AC.reg QSys (BB84.Bits n) =>
+        (hash s x : AC.reg QSys (BB84.Bits ℓ)) = k), src n x).mat := by
+  rw [stateOf_m_eq, core₁]
+  simp only [mm_sample, LinearMap.smul_apply, LinearMap.sum_apply, mm_comp,
+    LinearMap.comp_apply, mm_point_whiskerRight, ← stateOf_m_eq]
+  ext ⟨k, s, d⟩ ⟨k', s', d'⟩
+  simp only [cq, HermitianMat.mat_finset_sum, Matrix.sum_apply, HermitianMat.kronecker_mat, HermitianMat.mat_smul,
+    HermitianMat.diagonal_mat, Matrix.kroneckerMap_apply, Matrix.single_apply, Matrix.diagonal_apply, Pi.single_apply,
+    Matrix.smul_apply, src, Finset.sum_filter, Finset.smul_sum]
+  by_cases hk : k = k' <;> by_cases hs : s = s'
+  · subst hk hs
+    have e : ∀ (y : Seed n ℓ) (x : BB84.Bits n) (c : ℂ) (i₁ : Decidable (hash y x = k ∧ hash y x = k))
+        (i₂ : Decidable (y = s ∧ y = s)),
+        (@ite _ (hash y x = k ∧ hash y x = k) i₁ (1 : ℂ) 0) * ((@ite _ (y = s ∧ y = s) i₂ 1 0) * c) =
+          if y = s then (if hash s x = k then c else 0) else 0 := by
+      intro y x c _ _; by_cases hy : y = s <;> simp [hy]
+    simp only [e, smul_ite, smul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true, collapse]
+    have cX : Fintype.card (AC.reg QSys (BB84.Bits n)).carrier = Fintype.card (BB84.Bits n) :=
+      Fintype.card_congr (Equiv.refl _)
+    have cS : Fintype.card (AC.reg QSys (Seed n ℓ)).carrier = Fintype.card (Seed n ℓ) :=
+      Fintype.card_congr (Equiv.refl _)
+    refine Finset.sum_congr (by convert rfl) fun x _ => ?_
+    by_cases h : hash s x = k
+    · simp only [h, ite_true, HermitianMat.mat_smul, Matrix.smul_apply, cX, cS, invCard, Complex.real_smul,
+        smul_eq_mul]
+      push_cast
+      exact mul_left_comm _ _ _
+    · simp [h]
+  all_goals
+    have h0 : ∀ y : Seed n ℓ, ∀ x : BB84.Bits n, ¬ ((hash y x = k ∧ hash y x = k') ∧ (y = s ∧ y = s')) :=
+      fun y x h => by first | exact hs (h.2.1.symm.trans h.2.2) | exact hk (h.1.1.symm.trans h.1.2)
+    simp only [hk, hs, ite_false, zero_mul, mul_zero, Finset.sum_const_zero]
+    refine Finset.sum_eq_zero fun x _ => Finset.sum_eq_zero fun y _ => ?_
+    have := h0 y x
+    split_ifs with h1 h2
+    · exact absurd ⟨h1, h2⟩ this
+    all_goals simp
+
+@[inherit_doc collapse]
+theorem collapse₂ {T U : Type} {iT : Fintype T} {iU : Fintype U} (a : T) (b : U) (g : ℂ)
+    (i : ∀ y, Decidable (y = a)) (j : ∀ z, Decidable (z = b)) :
+    ∑ y ∈ @Finset.univ T iT, ∑ z ∈ @Finset.univ U iU, @ite _ (y = a) (i y) (@ite _ (z = b) (j z) g 0) 0 = g := by
+  classical
+  rw [Finset.sum_eq_single a (fun y _ hy => by simp [hy]) (by simp)]
+  rw [Finset.sum_eq_single b (fun z _ hz => by simp [hz]) (by simp)]
+  simp
+
+/-- The uniform key's state is the leftover hash lemma's ideal state. -/
+theorem core₂_m : (stateOf (core₂ n ℓ)).m = (cq fun _ : AC.reg QSys (BB84.Bits ℓ) => cq fun _ : AC.reg QSys (Seed n ℓ) =>
+    ((Fintype.card (AC.reg QSys (BB84.Bits ℓ)) : ℝ) * Fintype.card (AC.reg QSys (Seed n ℓ)))⁻¹ •
+      ∑ x : AC.reg QSys (BB84.Bits n), src n x).mat := by
+  rw [stateOf_m_eq, core₂]
+  simp only [mm_sample, LinearMap.smul_apply, LinearMap.sum_apply, mm_comp,
+    LinearMap.comp_apply, mm_point_whiskerRight, ← stateOf_m_eq]
+  ext ⟨k, s, d⟩ ⟨k', s', d'⟩
+  simp only [cq, HermitianMat.mat_finset_sum, Matrix.sum_apply, HermitianMat.kronecker_mat, HermitianMat.mat_smul,
+    HermitianMat.diagonal_mat, Matrix.kroneckerMap_apply, Matrix.single_apply, Matrix.diagonal_apply, Pi.single_apply,
+    Matrix.smul_apply, src, Finset.smul_sum]
+  by_cases hk : k = k' <;> by_cases hs : s = s'
+  · subst hk hs
+    have e : ∀ (y : Seed n ℓ) (z : BB84.Bits ℓ) (c : ℂ) (i₁ : Decidable (z = k ∧ z = k))
+        (i₂ : Decidable (y = s ∧ y = s)),
+        (@ite _ (z = k ∧ z = k) i₁ (1 : ℂ) 0) * ((@ite _ (y = s ∧ y = s) i₂ 1 0) * c) =
+          if y = s then (if z = k then c else 0) else 0 := by
+      intro y z c _ _; by_cases hy : y = s <;> simp [hy]
+    simp only [e, smul_ite, smul_zero, collapse₂, ite_true, collapse]
+    have cX : Fintype.card (AC.reg QSys (BB84.Bits n)).carrier = Fintype.card (BB84.Bits n) :=
+      Fintype.card_congr (Equiv.refl _)
+    have cK : Fintype.card (AC.reg QSys (BB84.Bits ℓ)).carrier = Fintype.card (BB84.Bits ℓ) :=
+      Fintype.card_congr (Equiv.refl _)
+    have cS : Fintype.card (AC.reg QSys (Seed n ℓ)).carrier = Fintype.card (Seed n ℓ) :=
+      Fintype.card_congr (Equiv.refl _)
+    refine Finset.sum_congr (by convert rfl) fun x _ => ?_
+    simp only [cX, cS, cK, invCard, Complex.real_smul, smul_eq_mul]
+    push_cast
+    rw [mul_inv]
+    change _ = _ * (_ * (stateOf (prepAvg n x)).m d d')
+    ring
+  all_goals
+    have h0 : ∀ y : Seed n ℓ, ∀ z : BB84.Bits ℓ, ¬ ((z = k ∧ z = k') ∧ (y = s ∧ y = s')) :=
+      fun y z h => by first | exact hs (h.2.1.symm.trans h.2.2) | exact hk (h.1.1.symm.trans h.1.2)
+    simp only [hk, hs, ite_false, zero_mul, mul_zero, Finset.sum_const_zero]
+    refine Finset.sum_eq_zero fun x _ => Finset.sum_eq_zero fun y _ => Finset.sum_eq_zero fun z _ => ?_
+    have := h0 y z
+    split_ifs with h1 h2
+    · exact absurd ⟨h1, h2⟩ this
+    all_goals simp
+
+/-- The hash, on the registers' own instances, is universal₂. -/
+theorem hash_universal₂ :
+    Universal₂ (S := AC.reg QSys (Seed n ℓ)) (X := AC.reg QSys (BB84.Bits n)) (K := AC.reg QSys (BB84.Bits ℓ)) hash := by
+  intro x x' hx
+  have h := hash_collisions (k := ℓ) hx
+  have cK : Fintype.card (AC.reg QSys (BB84.Bits ℓ)) = 2 ^ ℓ := by
+    rw [show Fintype.card (AC.reg QSys (BB84.Bits ℓ)) = Fintype.card (BB84.Bits ℓ) from
+      Fintype.card_congr (Equiv.refl _)]; simp
+  have cS : Fintype.card (AC.reg QSys (Seed n ℓ)) = Fintype.card (Seed n ℓ) := Fintype.card_congr (Equiv.refl _)
+  rw [cK, cS, ← h]
+  push_cast
+  congr 3
+  convert rfl
+
+/-- The source state, Alice's bits beside Eve's qubits, is normalized. -/
+theorem src_subNormalized : SubNormalized (cq (src n)) ∧ (cq (src n)).trace = 1 := by
+  have ht : (cq (src n)).trace = 1 := by
+    rw [trace_cq]
+    simp only [src, HermitianMat.trace_smul, MState.tr, mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    have : (Fintype.card (AC.reg QSys (BB84.Bits n)) : ℝ) ≠ 0 := by positivity
+    field_simp
+  refine ⟨⟨cq_nonneg fun x => ?_, ht.le⟩, ht⟩
+  exact smul_nonneg (by positivity) (stateOf (prepAvg n x)).nonneg
+
+/-- The trace norm read through the model's spelling of a product. -/
+theorem traceNorm_tensor_le {K S D : QSys} (P Q : HermitianMat (K × (S × D)) ℂ) {b : ℝ}
+    (h : (P.mat - Q.mat).traceNorm ≤ b) : Matrix.traceNorm (n := (K ⊗ (S ⊗ D) : QSys)) (P.mat - Q.mat) ≤ b := h
+
+/-- **The start bound, from the leftover hash lemma**: if `h` bounds the smooth min-entropy of Alice's bits given
+Eve's qubits, the gap a `Get` would open at the start is at most twice the lemma's bound. -/
+theorem gap_start (hLHL : LeftoverHash) {ε h : ℝ} (hε : 0 ≤ ε) (hε1 : ε < 1)
+    (hh : (h : EReal) ≤ HminSmooth ε (cq (src n))) {A : QSys} (τ : 𝟙_ QSys ⟶ A) :
+    releaseGap (rel₁ n ℓ) (rel₂ n ℓ) A (stateOf ((λ_ _).inv ≫ (τ ⊗ₘ (PA.res n ℓ).init))).m ≤
+      2 * ((1 / 2 : ℝ) * √(Fintype.card (AC.reg QSys (BB84.Bits ℓ)) * Real.exp (-h)) + 2 * ε) := by
+  obtain ⟨hsub, htr⟩ := src_subNormalized n
+  have := hLHL (X := AC.reg QSys (BB84.Bits n)) (D := BB84.Qubits n) (K := AC.reg QSys (BB84.Bits ℓ))
+    (S := AC.reg QSys (Seed n ℓ)) (src n) hash ε h hsub hε (by rw [htr, Real.sqrt_one]; exact hε1)
+    (hash_universal₂ n ℓ) hh
+  refine (gap_start_le n ℓ τ).trans ?_
+  rw [core₁_m, core₂_m]
+  have h2 := mul_le_mul_of_nonneg_left this (by norm_num : (0 : ℝ) ≤ 2)
+  rw [← mul_assoc, show (2 : ℝ) * (1 / 2) = 1 by norm_num, one_mul, HermitianMat.mat_sub] at h2
+  refine traceNorm_tensor_le _ _ ?_
+  convert h2 using 12
+
+/-- **`pa_close`, from the leftover hash lemma**: no distinguisher tells `PA` from `PAU` by more than
+`½·√(2^ℓ e^{-h}) + 2ε`, if `h` bounds the smooth min-entropy of Alice's bits given Eve's qubits. -/
+theorem eps_le_of_lhl (hLHL : LeftoverHash) {ε h : ℝ} (hε : 0 ≤ ε) (hε1 : ε < 1)
+    (hh : (h : EReal) ≤ HminSmooth ε (cq (src n))) (D : AC.Converter (Pc n ℓ) AC.Interface.verdict) :
+    eps n ℓ D ≤ (1 / 2 : ℝ) * √(2 ^ ℓ * Real.exp (-h)) + 2 * ε := by
+  have cK : (Fintype.card (AC.reg QSys (BB84.Bits ℓ)) : ℝ) = 2 ^ ℓ := by
+    rw [show Fintype.card (AC.reg QSys (BB84.Bits ℓ)) = Fintype.card (BB84.Bits ℓ) from
+      Fintype.card_congr (Equiv.refl _)]; simp
+  exact eps_le n ℓ _ (fun τ => cK ▸ gap_start n ℓ hLHL hε hε1 hh τ) D
 
 end ACBB84.T4
