@@ -7,3 +7,4 @@ import ACBB84.Toys.T3
 import ACBB84.Toys.T4
 import ACBB84.Proofs.T4
 import ACBB84.Proofs.PostReal
+import ACBB84.Proofs.PostIdeal
