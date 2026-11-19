@@ -209,3 +209,14 @@ keys (`finalA`, `finalB`), which the ideal world keeps no record of. They now re
 
 With these, each world is one `HRes` and S1's simulation is one QCode equation per port, no leaves. P1's cost
 probe then runs on `ba.Deliver`.
+
+## Gate P1, continued (2026-11-19): infrastructure built, worlds fused
+
+The three missing pieces are built, generically, in ac-helpers (see its AGENTS, "Hybrid fusion"): two hybrid resources
+as one (`parW`), a converter absorbed into a system (`stackW`, `besideW`), and simulations proved from code-level port
+equations with any map of states, measurements included (`hom_of_written`). Both worlds of `post_secure` are fused:
+`Proofs/PostReal.lean` (`realHom`, ≈7 s) and `Proofs/PostIdeal.lean` (`idealHom`, ≈4 s), standard axioms.
+
+Next: the eager ideal run (the real protocol with a shared uniform key released as KEY releases it; a proof-only
+protocol in the DSL, fused the same way), then the catch-up simulation from the fused ideal world, one port first
+(`ba.Deliver`), measured.

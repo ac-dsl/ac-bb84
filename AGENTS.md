@@ -17,7 +17,8 @@ reported in `../ac-quantum/plans/REPORT.md`.
 | `ACBB84/Proofs/QLayer.lean` | `qlayer_secure` | **proved** (2026-11-10; re-proved 2026-11-16 on footprint resources, standard axioms): one leaf per party (`hom_attach_of_ports` for Alice and Bob, `attach_hom_of_ports` for Eve), every leaf's map of states through one map `M` (read from the end, `readE`); availability one converter simulation (the claim's adapter is a relay). Heartbeats: leaves 22k/49k/60k (were 17k/24k/42k before footprints; codes unfolded once before the case split, `qlayer_unfold`; `bind` through `toProg_bind`), total ≈185k (was ≈131k); findings in `../ac-helpers/AGENTS.md` |
 | `post_secure`, the pipeline `bb84`, `bb84_secure_of` | in `Specs.lean` | **elaborate; `bb84_secure_of` proved** (BB84 is secure if `qlayer_secure` and `post_secure` are) |
 | the quantum-information assumptions | `../ac-quantum/ACQuantum/{Entropy,Assumptions}.lean` | **stated** (2026-11-11): `QIFacts` and `SamplingBound`, below; the support bound proved |
-| `post_secure`, `bb84_secure` | — | **in progress**: plan `plans/post_secure.md` (stages S0–S5, gates P1, P3b); S0 (spec aligned with TL17) done |
+| `ACBB84/Proofs/PostReal.lean`, `PostIdeal.lean` | S1: each world of `post_secure` simulated by one fused system (`realHom`, `idealHom`) | **done** (2026-11-19, standard axioms, ≈7 s and ≈4 s): ac-helpers' fusion lemmas; the generated converters on sums of faces as hybrid converters (`aliceY`, `bobY`, `simY`) |
+| `post_secure`, `bb84_secure` | — | **in progress**: plan `plans/post_secure.md` (stages S0–S5, gates P1, P3b); S0 done; S1 worlds fused; next the eager ideal run and the catch-up simulation (gate P1) |
 
 ## Decisions (user, 2026-11-04)
 
