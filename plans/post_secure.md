@@ -242,10 +242,20 @@ needed there.
 Next:
 1. `qm.Put`. Its catch-up carries the qubits in (`askQ [] [Qubits n] []`), so `catchK` needs a trailing context, and
    a frame lemma is needed: the fused catch-up with a context riding behind is the catch-up beside it.
-2. The honest ports (KEY's). This is where eager and lazy really differ. A catch-up before an honest step must be
-   invisible once the run catches up after it: catching up on `F` then on `G` equals catching up on `F ∪ G`, with
-   KEY's step between. Prepared: KEY's look as a known step (`look_step`, `look_stepP`), and the catch-up as code on
-   the copies alone (`catchC`, `catchK_eq`), a bystander to KEY (`run_par_embedR`, `known_beside` in ac-helpers).
-   Needed: the copies' moves commute with each other where the order differs (e.g. Alice's `Prepare` with Bob's
-   `Measure`), and probably an invariant on reachable states (`HomOn`).
+2. The honest ports (KEY's: `A.Start`, `B.Start`, `A.Get`, `B.Get`). The eager step is `Fs`'s, then `Cm`. KEY's
+   handler touches only KEY's fields and answers from `startedX`, `forX`, `key`, which the look leaves alone. So, from
+   the fields written, the port reduces to **one property of the catch-up, for all four ports**: with `F` the flags
+   pending and `g` the one the port sets, catching up on `F ∪ {g}` equals catching up on `F`, then on `{g}`.
+   - The catch-up is four guarded blocks in a fixed order: `sA` (Alice prepares: `QMEAS.A Prepare`), `sB` (Bob
+     measures: `QMEAS.B Measure`, then `ba.Send`), `gA` (Alice answers: `ab.Send`, needs `baDone`), `gB` (Bob judges:
+     `vb.Send`, needs `abDone`). Moving `g`'s block after the blocks of `F` that follow it in this order:
+     - against blocks on other resources: they commute (pairs; `run_par_embedR`, `known_beside`);
+     - `sA` against `sB`: `Prepare` and `Measure` act on disjoint parts of QMEAS (footprints, `actH_comm`);
+     - `sB` against `gA`/`gB`, and `gA` against `gB`: one of the two is a no-op, by the invariant
+       `judged → abDone → answered → baDone → measured` on the simulator's fields;
+     - `g ∈ F` (a repeated call): the guards make the second block a no-op, except `sB` when `Measure` found nothing
+       (`measured` stays false). That needs `Measure` with nothing delivered to answer `none` and change nothing.
+   - The invariant is preserved by every step: Eve's tails set `baDone` only if `measured` and `abDone` only if
+     `answered`; the catch-up sets `answered` only if `baDone` and `judged` only if `abDone`. So the simulation is a
+     `HomOn` (or a Hom from the fused system restricted to its reachable states).
 3. Assemble the `Resource.Hom` `Fs → RUNe` (`hom_of_written` with `k := kC`).
