@@ -18,7 +18,7 @@ reported in `../ac-quantum/plans/REPORT.md`.
 | `post_secure`, the pipeline `bb84`, `bb84_secure_of` | in `Specs.lean` | **elaborate; `bb84_secure_of` proved** (BB84 is secure if `qlayer_secure` and `post_secure` are) |
 | the quantum-information assumptions | `../ac-quantum/ACQuantum/{Entropy,Assumptions}.lean` | **stated** (2026-11-11): `QIFacts` and `SamplingBound`, below; the support bound proved |
 | `ACBB84/Proofs/PostReal.lean`, `PostIdeal.lean` | S1: each world of `post_secure` simulated by one fused system (`realHom`, `idealHom`) | **done** (2026-11-19, standard axioms, ≈7 s and ≈4 s): ac-helpers' fusion lemmas; the generated converters on sums of faces as hybrid converters (`aliceY`, `bobY`, `simY`) |
-| `ACBB84/Proofs/PostCatch.lean` | S1: the catch-up simulation (eager ideal run) | **gate P1 passed** (2026-11-20): at every adversary port with empty input, the fused step is the catch-up then the simulator's action (`EveWritten`, 28–31k each); `qm.Put` and KEY's honest ports next |
+| `ACBB84/Proofs/PostCatch.lean` … `PostPut.lean` | S1: the catch-up simulation (eager ideal run) | **gate P1 passed** (2026-11-20): at every adversary port the fused step is the catch-up then the simulator's action (`EveWritten`; `qm.Put` through the catch-up's semantics over a trailing context, `PostPut`); KEY's honest ports commute with the catch-up (`PostHonest`); `PostEager`: `homOn_of_written`, the flags' order kept (`step_I`). Next: `hstep` at every port, assembly |
 | `post_secure`, `bb84_secure` | — | **in progress**: plan `plans/post_secure.md` (stages S0–S5, gates P1, P3b); S0 done; S1: worlds fused, catch-up at Eve's ports |
 
 ## Decisions (user, 2026-11-04)

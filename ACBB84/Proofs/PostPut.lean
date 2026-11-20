@@ -77,6 +77,14 @@ theorem frame_one (A : C) (L : List C) {Z : C} (G : 𝟙_ C ⊗ ctx L ⟶ Z) :
   dsimp only [ctx, regs, capp]
   monoidal
 
+theorem frame_one_assoc (A : C) (L : List C) {Z Z' : C} (G : 𝟙_ C ⊗ ctx L ⟶ Z) (h : ctx [A] ⊗ Z ⟶ Z') :
+    ((assocJoin (regs []) [A] ([] ++ᶜ L)).hom ≫ eqToHom (congrArg ctx (capp_assoc [A] [] L).symm) ≫
+      (join ([A] ++ᶜ []) L).inv) ≫ ((β_ (ctx [A]) (ctx L)).hom ≫ ((λ_ (ctx L)).inv ▷ ctx [A])) ≫
+        (G ▷ ctx [A]) ≫ (β_ Z (ctx [A])).hom ≫ h =
+      (ctx (regs [] ++ᶜ [A]) ◁ ((join [] L).inv ≫ G)) ≫ h := by
+  rw [← frame_one A L G]
+  simp only [Category.assoc]
+
 end ACLang
 
 namespace ACBB84
@@ -185,14 +193,20 @@ theorem Interp_frame (Θ : List QSys) (kf : Vals (KEY.Fields ℓ)) {B B' Z : QSy
     rw [Br_comp, Br_congr Θ θ' fun y => Interp_frame Θ kf κ' κ N M H (f y)]
     exact Br_frame Θ θ' _ M
 
+variable (n m k ℓ t) in
+/-- The question's context and the fused quantum fields, regrouped for the stacked port. -/
+noncomputable def Pq : ((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ⊗ ctx ([] ++ᶜ (Fs n m k ℓ t).qf) ⟶
+    ctx ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) ⊗ ctx (Xs n m k ℓ t).qf :=
+  (assocJoin (regs []) [BB84.Qubits n] (Fs n m k ℓ t).qf).hom ≫
+    eqToHom (congrArg ctx (capp_assoc [BB84.Qubits n] (simY n m k ℓ t).qf (Xs n m k ℓ t).qf).symm) ≫
+    (join ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) (Xs n m k ℓ t).qf).inv
+
 /-- `Fs`'s step at Put from written fields: the simulator's handler run against the copies. -/
 theorem putF_step (v : Vals (simY n m k ℓ t).Ts) (xs : Vals (Xs n m k ℓ t).Ts) :
     (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ◁
       writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts (Vals.append (simY n m k ℓ t).Ts (Xs n m k ℓ t).Ts v xs)) ≫
       (Fs n m k ℓ t).res.step (Sum.inr (.inl .Put)) =
-    (assocJoin (regs []) [BB84.Qubits n] (Fs n m k ℓ t).qf).hom ≫
-      eqToHom (congrArg ctx (capp_assoc [BB84.Qubits n] (simY n m k ℓ t).qf (Xs n m k ℓ t).qf).symm) ≫
-      (join ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) (Xs n m k ℓ t).qf).inv ≫
+    Pq n m k ℓ t ≫
         ((ctx ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts xs) ≫
           run (Xs n m k ℓ t).right.res (((simY n m k ℓ t).handle (.inl .Put) ⟨⟩ v).toProg fun r =>
             .ret (QCode.finishH [] (simY n m k ℓ t).qf (simY n m k ℓ t).Ts [] r.1 r.2))) ≫
@@ -200,15 +214,14 @@ theorem putF_step (v : Vals (simY n m k ℓ t).Ts) (xs : Vals (Xs n m k ℓ t).T
   have h1 : (Fs n m k ℓ t).StepIs (besideRPC (Xs n m k ℓ t) (pcXs n m k ℓ t) (simY n m k ℓ t)) :=
     WRes.ofCode_stepIs _ _ _ _
   rw [h1 (Sum.inr (.inl .Put))]
+  rw [Pq, Category.assoc, Category.assoc]
   exact congrArg (_ ≫ ·) (eval_stackHandle_run (Xs n m k ℓ t).right (pcXs n m k ℓ t).right
     (WRes.stepIs_right _ _ (Xs_stepIs n m k ℓ t)) (simY n m k ℓ t) (.inl .Put) ⟨⟩ v xs)
 theorem putF'_step (v : Vals (simY n m k ℓ t).Ts) (xs : Vals (Xs n m k ℓ t).Ts) :
     (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ◁
       writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts (Vals.append (simY n m k ℓ t).Ts (Xs n m k ℓ t).Ts v xs)) ≫
       (Fs' n m k ℓ t).res.step (Sum.inr (.inl .Put)) =
-    (assocJoin (regs []) [BB84.Qubits n] (Fs n m k ℓ t).qf).hom ≫
-      eqToHom (congrArg ctx (capp_assoc [BB84.Qubits n] (simY n m k ℓ t).qf (Xs n m k ℓ t).qf).symm) ≫
-      (join ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) (Xs n m k ℓ t).qf).inv ≫
+    Pq n m k ℓ t ≫
         ((ctx ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts xs) ≫
           run (Xs n m k ℓ t).right.res (((simE n m k ℓ t).handle (.inl .Put) ⟨⟩ v).toProg fun r =>
             .ret (QCode.finishH [] (simY n m k ℓ t).qf (simY n m k ℓ t).Ts [] r.1 r.2))) ≫
@@ -216,23 +229,98 @@ theorem putF'_step (v : Vals (simY n m k ℓ t).Ts) (xs : Vals (Xs n m k ℓ t).
   have h1 : (Fs' n m k ℓ t).StepIs (besideRPC (Xs n m k ℓ t) (pcXs n m k ℓ t) (simE n m k ℓ t)) :=
     WRes.ofCode_stepIs _ _ _ _
   rw [h1 (Sum.inr (.inl .Put))]
+  rw [Pq, Category.assoc, Category.assoc]
   exact congrArg (_ ≫ ·) (eval_stackHandle_run (Xs n m k ℓ t).right (pcXs n m k ℓ t).right
     (WRes.stepIs_right _ _ (Xs_stepIs n m k ℓ t)) (simE n m k ℓ t) (.inl .Put) ⟨⟩ v xs)
-
-variable (n m k ℓ t) in
-/-- The question's context and the fused quantum fields, regrouped for the stacked port. -/
-noncomputable abbrev Pq : ((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ⊗ ctx ([] ++ᶜ (Fs n m k ℓ t).qf) ⟶
-    ctx ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) ⊗ ctx (Xs n m k ℓ t).qf :=
-  (assocJoin (regs []) [BB84.Qubits n] (Fs n m k ℓ t).qf).hom ≫
-    eqToHom (congrArg ctx (capp_assoc [BB84.Qubits n] (simY n m k ℓ t).qf (Xs n m k ℓ t).qf).symm) ≫
-    (join ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) (Xs n m k ℓ t).qf).inv
 
 /-- **The frame against the qubits beside**: regrouped, framed and braided, a map from the copies' fields is the
 same map beside the qubits. -/
 theorem put_KI {Z : QSys} (G : ctx Γs ⊗ ctx (Xs n m k ℓ t).qf ⟶ Z) :
     Pq n m k ℓ t ≫ Fr n m k ℓ t [BB84.Qubits n] ≫ (G ▷ ctx [BB84.Qubits n]) ≫ (β_ Z (ctx [BB84.Qubits n])).hom =
-      (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ◁ ((join Γs (Xs n m k ℓ t).qf).inv ≫ G)) :=
-  frame_one (BB84.Qubits n) (Xs n m k ℓ t).qf G
+      (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ◁ ((join Γs (Xs n m k ℓ t).qf).inv ≫ G)) := by
+  unfold Pq
+  exact frame_one (BB84.Qubits n) (Xs n m k ℓ t).qf G
 
+
+theorem put_KI_assoc {Z Z' : QSys} (G : ctx Γs ⊗ ctx (Xs n m k ℓ t).qf ⟶ Z) (h : ctx [BB84.Qubits n] ⊗ Z ⟶ Z') :
+    Pq n m k ℓ t ≫ Fr n m k ℓ t [BB84.Qubits n] ≫ (G ▷ ctx [BB84.Qubits n]) ≫ (β_ Z (ctx [BB84.Qubits n])).hom ≫ h =
+      (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ◁ ((join Γs (Xs n m k ℓ t).qf).inv ≫ G)) ≫ h := by
+  unfold Pq
+  exact frame_one_assoc (BB84.Qubits n) (Xs n m k ℓ t).qf G h
+
+set_option maxRecDepth 20000 in
+/-- **At `qm.Put`, from the fields written, the step is the catch-up, then the put**: the catch-up with Eve's qubits
+behind is the catch-up beside them (`Interp_frame`), at every leaf the put from the fields written. -/
+theorem eve_qmPut_written (v : Vals (simY n m k ℓ t).Ts) (vv vb va vq kf) :
+    (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ◁ writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts
+        (Vals.append (simY n m k ℓ t).Ts (Xs n m k ℓ t).Ts v (xsOf n m k ℓ t vv vb va vq kf))) ≫
+      (Fs n m k ℓ t).res.step (Sum.inr (.inl .Put)) =
+    (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ◁
+        kC n m k ℓ t (Vals.append (simY n m k ℓ t).Ts (Xs n m k ℓ t).Ts v (xsOf n m k ℓ t vv vb va vq kf))) ≫
+      (Fs' n m k ℓ t).res.step (Sum.inr (.inl .Put)) := by
+  rw [putF_step]
+  have hY : (simY n m k ℓ t).handle (.inl .Put) ⟨⟩ v =
+      ((lookBlocks n m k ℓ t [BB84.Qubits n] v).rename (σSI n m k ℓ t)).bind fun v' =>
+        (simAct n m k ℓ t (.inl .Put) ⟨⟩ v').rename (σSI n m k ℓ t) := by
+    show QCode.rename _ (post_secure.sim.handle__part_qm_E_Put n m k ℓ t ⟨⟩ v) = _
+    exact (congrArg (QCode.rename (σSI n m k ℓ t)) (put_handler ⟨⟩ v)).trans (QCode.rename_bind _ _ _)
+  rw [hY]
+  erw [QCode.toProg_bind]
+  erw [sem_lookBlocks [BB84.Qubits n] v vv vb va vq kf, kC_sem v vv vb va vq kf]
+  have H : ∀ v' c, (ctx ([] ++ᶜ [BB84.Qubits n]) ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts
+      (xsC n m k ℓ t c (lookOut ℓ kf).2)) ≫ run (Xs n m k ℓ t).right.res
+        (((simAct n m k ℓ t (.inl .Put) ⟨⟩ v').rename (σSI n m k ℓ t)).toProg fun r =>
+          .ret (QCode.finishH [] (simY n m k ℓ t).qf (simY n m k ℓ t).Ts [] r.1 r.2)) ≫
+        ((α_ _ _ _).hom ≫ (_ ◁ gJoin (simY n m k ℓ t).Ts (simY n m k ℓ t).qf (Xs n m k ℓ t).Ts (Xs n m k ℓ t).qf)) =
+      Fr n m k ℓ t [BB84.Qubits n] ≫ (((ctx Γs ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts
+        (xsC n m k ℓ t c (lookOut ℓ kf).2)) ≫ run (Xs n m k ℓ t).right.res
+          (.ret (writeAll [] post_secure.sim.QFields (post_secure.sim.Fields n m k ℓ t) v'))) ▷ ctx [BB84.Qubits n]) ≫
+        ((gJoin (post_secure.sim.Fields n m k ℓ t) post_secure.sim.QFields (Xs n m k ℓ t).Ts (Xs n m k ℓ t).qf ▷
+          ctx [BB84.Qubits n]) ≫ (β_ (Fs n m k ℓ t).res.State (ctx [BB84.Qubits n])).hom ≫
+            (Fs' n m k ℓ t).res.step (Sum.inr (.inl .Put))) := by
+    intro v' c
+    have : IsIso (Pq n m k ℓ t) := by unfold Pq; infer_instance
+    refine (cancel_epi (Pq n m k ℓ t)).1 ?_
+    have hw : (join Γs (Xs n m k ℓ t).qf).inv ≫ ((ctx Γs ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts
+        (xsC n m k ℓ t c (lookOut ℓ kf).2)) ≫ run (Xs n m k ℓ t).right.res
+          (.ret (writeAll [] post_secure.sim.QFields (post_secure.sim.Fields n m k ℓ t) v'))) ≫
+        gJoin (post_secure.sim.Fields n m k ℓ t) post_secure.sim.QFields (Xs n m k ℓ t).Ts (Xs n m k ℓ t).qf =
+        writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts
+          (Vals.append (simY n m k ℓ t).Ts (Xs n m k ℓ t).Ts v' (xsC n m k ℓ t c (lookOut ℓ kf).2)) := by
+      rw [run_ret, whisker_exchange]
+      have h := gJoin_append' (post_secure.sim.Fields n m k ℓ t) post_secure.sim.QFields (Xs n m k ℓ t).Ts
+        (Xs n m k ℓ t).qf v' (xsC n m k ℓ t c (lookOut ℓ kf).2)
+      simp only [Category.assoc] at h ⊢
+      exact h
+    have key := put_KI_assoc (n := n) (m := m) (k := k) (ℓ := ℓ) (t := t)
+      (((ctx Γs ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsC n m k ℓ t c (lookOut ℓ kf).2)) ≫
+        run (Xs n m k ℓ t).right.res (.ret (writeAll [] post_secure.sim.QFields (post_secure.sim.Fields n m k ℓ t) v'))) ≫
+        gJoin (post_secure.sim.Fields n m k ℓ t) post_secure.sim.QFields (Xs n m k ℓ t).Ts (Xs n m k ℓ t).qf)
+      ((Fs' n m k ℓ t).res.step (Sum.inr (.inl .Put)))
+    rw [hw, comp_whiskerRight, Category.assoc] at key
+    have L := putF'_step v' (xsC n m k ℓ t c (lookOut ℓ kf).2)
+    rw [Category.assoc] at L
+    exact L.symm.trans key.symm
+  refine (congrArg (fun z => _ ≫ z) (Interp_frame [BB84.Qubits n] (lookOut ℓ kf).2 _ _ _ _ H _)).trans ?_
+  rw [← comp_whiskerRight_assoc]
+  exact (reassoc_of% (put_KI _)) _
+
+/-- The copies' and KEY's fields, split into each copy's. -/
+theorem xsOf_split (xs : Vals (Xs n m k ℓ t).Ts) :
+    xsOf n m k ℓ t
+      (Vals.split XV.Ts (XB n).Ts (Vals.split (F3 n).Ts (XA n m k ℓ t).Ts
+        (Vals.split (F2 n m k ℓ t).Ts (XQ n).Ts (Vals.split (F1 n m k ℓ t).Ts (XK ℓ).Ts xs).1).1).1).1
+      (Vals.split XV.Ts (XB n).Ts (Vals.split (F3 n).Ts (XA n m k ℓ t).Ts
+        (Vals.split (F2 n m k ℓ t).Ts (XQ n).Ts (Vals.split (F1 n m k ℓ t).Ts (XK ℓ).Ts xs).1).1).1).2
+      (Vals.split (F3 n).Ts (XA n m k ℓ t).Ts
+        (Vals.split (F2 n m k ℓ t).Ts (XQ n).Ts (Vals.split (F1 n m k ℓ t).Ts (XK ℓ).Ts xs).1).1).2
+      (Vals.split (F2 n m k ℓ t).Ts (XQ n).Ts (Vals.split (F1 n m k ℓ t).Ts (XK ℓ).Ts xs).1).2
+      (Vals.split (F1 n m k ℓ t).Ts (XK ℓ).Ts xs).2 = xs := by
+  simp only [xsOf, Vals.append_split]
+
+/-- **`qm.Put`'s step is the catch-up, then the put.** -/
+theorem eve_qmPut : EveWritten n m k ℓ t (.inl .Put) := fun u => by
+  rw [← Vals.append_split (simY n m k ℓ t).Ts (Xs n m k ℓ t).Ts u, ← xsOf_split (Vals.split _ _ u).2]
+  exact eve_qmPut_written _ _ _ _ _ _
 
 end ACBB84

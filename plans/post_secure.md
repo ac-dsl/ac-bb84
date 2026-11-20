@@ -326,4 +326,14 @@ Kept the fused route (`Fs`, `Cm`, `EveWritten`): `hom_of_written` absorbs pinche
     `br` by `eval_toProg_comp` into `Br`), with `M := (gJoin ▷ Θ) ≫ braid ≫ Fs'.step (inr Put)`.
   - RHS: `kC_sem`, `whiskerLeft_eq_braiding`; leaves (`H`): `Fs'` from written fields by the same bridge (a `Hom` for
     `Fs'` like `Hs`, `besideR_hom_init` with `simE`), `gJoin_append'`.
+- **Done (2026-11-20, evening): `EveWritten` at `qm.Put`** (`eve_qmPut`, standard axioms). Route as built:
+  `eval_stackHandle_run` (generic: a stacked adversary port from written fields is the handler run against the system,
+  then `gJoin`; from ac-helpers' `stack_ports`, `finishH_leafMapW`, `run_toProg_interpW`); `putF_step`/`putF'_step`;
+  `sem_lookBlocks`; `Interp_frame` with a post-map; the structural identity `frame_one` (generic: one value in front,
+  braided behind and back) as `put_KI`/`put_KI_assoc`. Pitfalls: `Pq` must be a `def` (as an abbrev, `rfl`/`exact`
+  recurse through the expanded field lists); rewrite inside hypotheses built with consistently typed terms (`key`,
+  `L`) and close with `exact` (`rw` motives fail where `ctx ([Q] ++ᶜ QF)` meets `ctx ([] ++ᶜ [Q])`); one
+  `maxRecDepth 20000` (as `Interp_den`).
+- **Next**: `hstep` at every port for `homOn_of_written` (adversary: `EveWritten`, now all nine; honest: `honest_*`),
+  `hinitI`, the eager run `RUNe` and the assembly.
 
