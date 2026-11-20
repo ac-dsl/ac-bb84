@@ -292,3 +292,22 @@ Kept the fused route (`Fs`, `Cm`, `EveWritten`): `hom_of_written` absorbs pinche
   the invariant on the simulator's fields); `step_I` at every port (honest: KEY's steps keep the simulator's fields;
   adversary: the catch-up and the simulator's actions keep the invariant); `qm.Put`'s `EveWritten`; assembly. Then
   the eager run against `RUN ideal` (the real protocol's shape).
+
+## S1, eager simulation: progress (2026-11-20, `Proofs/PostEager.lean`)
+
+- Done: `homOn_of_written` (a `HomOn` from written fields, up to a normaliser `N`); `normV` (the simulator's flags
+  forced into run order: `bD := bD && ms`, `an := an && bD`, `aD := aD && an`), `NF` on the fused fields;
+  `step_I` at KEY's four honest ports (`stepI_honest`: `carryCode` leaves the simulator's fields alone) and at the eight
+  adversary ports with empty input (`stepI_*`: catch-up blocks and actions keep the order, `Closed`/`ClosedP`).
+- **`qm.Put`** (input: Eve's qubits). Its handler is the same catch-up with the qubits as the trailing context of every
+  question (`askQ [] [Qubits n] []` instead of `askQ [] [] []`). A structural frame lemma (framed code runs as the code
+  whiskered) needs braided coherence at every `callAt`/`case` (no tactic: `monoidal` is not braided). Route taken:
+  generalise the catch-up's *semantics* over the trailing context `Θ`:
+  1. `run_askQ_of_known`/`run_askQ_branch` for `askQ [] Θ []` (the braid of the question past `ctx Θ` meets a written
+     question `qi : 𝟙 ⟶ In`, so it cancels against unit braidings; the branch's code runs extended by `Θ`,
+     `eval_extend`);
+  2. blocks, `Interp`, `sem_*`, `kC_sem` over `Θ` (old uses at `Θ := QFields = []`), `catchK`/`lookCatch` over `Θ`;
+  3. `EveWritten` at `qm.Put`: both sides through `Interp` (`Θ = [Qubits n]` against `In ◁` the `Θ = []` one), by
+     induction on the result (`det`: written fields; `br`: `whiskerLeft_eq_braiding` and `eval_extend`).
+- Then `hstep` at every port (adversary: `EveWritten`; honest: `honest_*`), assembly.
+

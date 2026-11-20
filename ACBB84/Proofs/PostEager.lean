@@ -78,6 +78,14 @@ theorem besideRPC_closed {A J : QIface C} (X : WRes (A.sum I)) (pc : PortCode (A
   conv_lhs => rw [hY q]
   simp only [QCode.bind, QCode.interpW_bind, QCode.bind_assoc, QCode.interpW, Vals.split_append]
 
+/-- **A system's code with a converter's fields carried keeps them**: a normal form of them is kept. -/
+theorem carryCode_closed (Ts' : List (RegTy C)) (qf' : List C) {L QIn QOut qf : List C} {As Ts : List (RegTy C)}
+    (c : Vals Ts → QCode (Interface.empty (C := C)) (L ++ᶜ (QIn ++ᶜ qf)) (QOut ++ᶜ qf) (Vals As × Vals Ts))
+    (NY : Vals Ts' → Vals Ts') (v : Vals Ts') (w : Vals Ts) (hv : NY v = v) :
+    carryCode Ts' qf' c (Vals.append Ts' Ts v w) = (carryCode Ts' qf' c (Vals.append Ts' Ts v w)).bind
+      fun r => .done (r.1, Vals.append Ts' Ts (NY (Vals.split Ts' Ts r.2).1) (Vals.split Ts' Ts r.2).2) := by
+  simp only [carryCode, QCode.bind, QCode.bind_assoc, Vals.split_append, hv]
+
 end ACLang
 
 namespace ACBB84
@@ -357,5 +365,15 @@ theorem stepI_vbDeliver (v : SF n m k ℓ t) (xs : Vals (Xs n m k ℓ t).Ts) :
     rfl
   rw [hY]
   exact ClosedP.rename _ (closedP_of_lookCatch v _ (closed_vbDeliver q))
+
+/-- **At KEY's honest ports, the fused step keeps the simulator's flags in order**: it leaves them as they are. -/
+theorem stepI_honest (a : (KEY.H ℓ).Port) (v : SF n m k ℓ t) (xs : Vals (Xs n m k ℓ t).Ts) :
+    (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (.inl a) ◁ writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts
+        (Vals.append (simY n m k ℓ t).Ts (Xs n m k ℓ t).Ts (normV v) xs)) ≫ (Fs n m k ℓ t).res.step (.inl a) ≫
+      (_ ◁ readE (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts fun u => writeAll [] _ _ (NF n m k ℓ t u)) =
+    (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (.inl a) ◁ writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts
+        (Vals.append (simY n m k ℓ t).Ts (Xs n m k ℓ t).Ts (normV v) xs)) ≫ (Fs n m k ℓ t).res.step (.inl a) :=
+  stepI_of_code (Fs n m k ℓ t) _ (WRes.ofCode_stepIs _ _ _ _) (NF n m k ℓ t) _ _
+    (carryCode_closed _ _ _ normV _ xs (normV_normV v))
 
 end ACBB84
