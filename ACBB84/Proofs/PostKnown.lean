@@ -217,6 +217,65 @@ theorem Known.besideRW_inl {A I J : QIface C} (X : WRes (A.sum I)) (pc : PortCod
   simp only [Vals.split_append, Category.assoc] at h' ⊢
   exact h'
 
+/-- **A question to a port whose step, from the state `w`, branches over code `c`**: in each branch the state is `G y`
+and the answer `a y`. Running the question is running `c`, then the rest at that answer, from that state. -/
+theorem run_askQ_branch (R : Resource P) {X₀ : C} (w : X₀ ⟶ R.State) (i : P.Port)
+    (Xs Us : List (RegTy C)) (q : Vals Xs) (eIn : P.In i ≅ ctx (regs Xs ++ᶜ [])) (eOut : P.Out i ≅ ctx (regs Us ++ᶜ []))
+    {Γ Γ' : List C} {Y : Type} (c : QCode (Interface.empty (C := C)) Γ Γ' Y) (Pre : 𝟙_ C ⊗ X₀ ⟶ ctx Γ)
+    (G : Y → (ctx Γ' ⟶ R.State)) (a : Y → Vals Us)
+    {Δ : List C} {α : Type} {B : C} (k : Vals Us → QCode P ([] ++ᶜ []) Δ α) (κ : α → Prog P (ctx Δ) B)
+    (hstep : ((writeAll [] [] Xs q ≫ eIn.inv) ▷ X₀) ≫ (P.In i ◁ w) ≫ R.step i =
+      Pre ≫ (c.toProg fun y => .ret (G y ≫ (λ_ R.State).inv ≫ ((writeAll [] [] Us (a y) ≫ eOut.inv) ▷ R.State))).eval) :
+    (ctx ([] ++ᶜ []) ◁ w) ≫ run R ((QCode.askQ [] [] [] i Xs Us q eIn eOut k).toProg κ) =
+      Pre ≫ (c.toProg fun y => .ret ((λ_ _).inv ≫ (ctx ([] ++ᶜ []) ◁ G y) ≫ run R ((k (a y)).toProg κ))).eval := by
+  simp only [QCode.toProg]
+  rw [whiskerLeft_run_precomp, whiskerLeft_run_callAt]
+  have hin : (((appendIso [] []).hom ≫ (writeAll [] [] Xs q ▷ ctx []) ≫ (eIn.inv ▷ ctx [])) ▷ X₀) ≫
+      ((β_ (P.In i) (ctx [])).hom ▷ X₀) ≫ (α_ (ctx []) (P.In i) X₀).hom ≫
+        (ctx [] ◁ ((P.In i ◁ w) ≫ R.step i)) =
+      (((writeAll [] [] Xs q ≫ eIn.inv) ▷ X₀) ≫ (P.In i ◁ w) ≫ R.step i) ≫ (λ_ _).inv := by
+    simp only [appendIso, Iso.symm_hom, braiding_tensorUnit_right, comp_whiskerRight, Category.assoc,
+      MonoidalCategory.whiskerLeft_comp]
+    dsimp only [ctx]
+    monoidal
+  rw [reassoc_of% hin, reassoc_of% hstep]
+  simp only [run_precomp, Category.assoc, comp_whiskerRight]
+  rw [eval_toProg_comp]
+  congr 1
+  refine eval_toProg_congr _ fun y => ?_
+  simp only [AC.Prog.eval_ret, Category.assoc]
+  have hout : (λ_ R.State).inv ≫ (writeAll [] [] Us (a y) ▷ R.State) ≫ (eOut.inv ▷ R.State) ≫
+      (λ_ (P.Out i ⊗ R.State)).inv ≫ (α_ (ctx []) (P.Out i) R.State).inv ≫
+      ((β_ (ctx []) (P.Out i)).hom ▷ R.State) ≫ ((eOut.hom ▷ ctx []) ▷ R.State) ≫
+      ((assocJoin (regs Us) [] []).hom ▷ R.State) =
+      (λ_ R.State).inv ≫ (writeAll [] ([] ++ᶜ []) Us (a y) ▷ R.State) := by
+    rw [braiding_tensorUnit_left, assocJoin_nil_right_hom]
+    dsimp only [ctx]
+    simp only [comp_whiskerRight, Category.assoc]
+    have c1 : (λ_ (P.Out i ⊗ R.State)).inv ≫ (α_ (𝟙_ C) (P.Out i) R.State).inv ≫ ((λ_ (P.Out i)).hom ▷ R.State) =
+        𝟙 _ := by monoidal
+    rw [reassoc_of% c1, ← comp_whiskerRight_assoc, ← comp_whiskerRight_assoc, rightUnitor_inv_naturality]
+    congr 1
+    simp only [← comp_whiskerRight]
+    congr 1
+    simp only [comp_whiskerRight, Category.assoc]
+    rw [← comp_whiskerRight_assoc (eOut.inv), Iso.inv_hom_id, id_whiskerRight, Category.id_comp,
+      rightUnitor_naturality_assoc, Iso.inv_hom_id_assoc]
+    erw [eqToHom_refl, Category.comp_id]
+  rw [reassoc_of% hout, run_writeAll_readAll]
+  rw [leftUnitor_inv_naturality_assoc]
+
+/-- `run_askQ_known`, from a known step whose question and answer are the code's, casts aside. -/
+theorem run_askQ_of_known (R : Resource P) {X₀ : C} (w G : X₀ ⟶ R.State) (i : P.Port)
+    (Xs Us : List (RegTy C)) (q : Vals Xs) (eIn : P.In i ≅ ctx (regs Xs ++ᶜ [])) (eOut : P.Out i ≅ ctx (regs Us ++ᶜ []))
+    {Δ : List C} {α : Type} {B : C} (k : Vals Us → QCode P ([] ++ᶜ []) Δ α) (κ : α → Prog P (ctx Δ) B) (a : Vals Us)
+    {qi : 𝟙_ C ⟶ P.In i} {ao : 𝟙_ C ⟶ P.Out i} (hq : writeAll [] [] Xs q ≫ eIn.inv = qi)
+    (ha : writeAll [] [] Us a ≫ eOut.inv = ao) (h : Known R w i qi G ao) :
+    (ctx ([] ++ᶜ []) ◁ w) ≫ run R ((QCode.askQ [] [] [] i Xs Us q eIn eOut k).toProg κ) =
+      (ctx ([] ++ᶜ []) ◁ G) ≫ run R ((k a).toProg κ) := by
+  subst hq ha
+  exact run_askQ_known R w G i Xs Us q eIn eOut k κ a h
+
 end known
 
 end ACLang
@@ -500,5 +559,87 @@ theorem startA_stepF (v : Vals (post_secure.sim.Fields n m k ℓ t)) (vv vb va v
   refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
   refine Known.parW_inl _ _ _ _ _ (HK n m k ℓ t) rfl _ ?_
   exact startA_step ℓ kf
+
+variable (n m k ℓ t)
+
+abbrev measP : (SIq n m k ℓ t).Port := .inr (.inl (.inl (.inr .Measure)))
+
+theorem pcR_meas : pcR n m k ℓ t (measP n m k ℓ t) =
+    extCode (XK ℓ).Ts (XK ℓ).qf (carryCode (F2 n m k ℓ t).Ts (F2 n m k ℓ t).qf ((QMEAS.hres n).pc (.inl (.inr .Measure)))) := rfl
+
+/-- **Bob's measurement, on the fused system**: the question read and the inbox measured; nothing else is touched. -/
+noncomputable def measC : QCode (Interface.empty (C := QSys))
+    (regs ((SIq n m k ℓ t).Q (measP n m k ℓ t)) ++ᶜ ((SIq n m k ℓ t).QIn (measP n m k ℓ t) ++ᶜ (Xs n m k ℓ t).qf))
+    ((SIq n m k ℓ t).QOut (measP n m k ℓ t) ++ᶜ (Xs n m k ℓ t).qf) (BB84.Bits n) :=
+  (pcR n m k ℓ t (measP n m k ℓ t) (xsOf n m k ℓ t (none, false, ()) (none, false, ()) (none, false, ())
+    (none, false, true, false, ()) ((fun _ => false), false, false, none, none, false, false, false, false, ()))).bind
+      fun r => .done (r.1.1.getD fun _ => false)
+
+variable {n m k ℓ t}
+
+set_option maxHeartbeats 400000 in
+theorem meas_code (vv vb va pr tk kf) :
+    pcR n m k ℓ t (measP n m k ℓ t) (xsOf n m k ℓ t vv vb va (pr, tk, true, false, ()) kf) =
+      (measC n m k ℓ t).bind fun y => .done ((some y, ()), xsOf n m k ℓ t vv vb va (pr, tk, true, true, ()) kf) := by
+  simp only [measC, QCode.bind_assoc, pcR_meas, extCode, carryCode, Vals.split_append, HRes.pc, fullCode, wholeCode,
+    QMEAS.hres]
+  rw [QMEAS.handle_B_Measure_eq]
+  simp only [readV, ownV, mergeV, Bool.not_true, Bool.false_or, Bool.false_eq_true, ite_false, QCode.bind,
+    QCode.readC, QCode.place, QCode.extend, QCode.reindex, Option.getD_some]
+
+
+/-- **Bob measures on the fused system**, something being there to measure: the measuring code, then in each branch
+the fields with `measured` set and the outcome answered. -/
+theorem meas_stepX (vv vb va pr tk kf) (θ' : BB84.Bits n) :
+    ((writeAll [] [] [RegTy.of (BB84.Bits n)] (θ', ())) ▷ ctx (Xs n m k ℓ t).qf) ≫
+      ((SIq n m k ℓ t).iface.In (measP n m k ℓ t) ◁
+        writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsOf n m k ℓ t vv vb va (pr, tk, true, false, ()) kf)) ≫
+      (Xs n m k ℓ t).right.res.step (measP n m k ℓ t) =
+    ((writeAll [] [] [RegTy.of (BB84.Bits n)] (θ', ()) ▷ ctx (Xs n m k ℓ t).qf) ≫
+      (assocJoin (regs ((SIq n m k ℓ t).Q (measP n m k ℓ t))) ((SIq n m k ℓ t).QIn (measP n m k ℓ t))
+        (Xs n m k ℓ t).qf).hom) ≫
+      ((measC n m k ℓ t).toProg fun y => .ret ((join [] (Xs n m k ℓ t).qf).inv ≫ (λ_ _).hom ≫
+        writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsOf n m k ℓ t vv vb va (pr, tk, true, true, ()) kf) ≫
+        (λ_ _).inv ≫ ((writeAll [] [] [RegTy.of (Option (BB84.Bits n))] (some y, ())) ▷ _))).eval := by
+  have h := WRes.stepIs_right _ _ (Xs_stepIs n m k ℓ t) (measP n m k ℓ t)
+    (xsOf n m k ℓ t vv vb va (pr, tk, true, false, ()) kf)
+  rw [h, show (pcXs n m k ℓ t).right (measP n m k ℓ t) (xsOf n m k ℓ t vv vb va (pr, tk, true, false, ()) kf) = _
+    from meas_code vv vb va pr tk kf]
+  rw [QCode.toProg_bind, Category.assoc]
+  refine congrArg (fun z => _ ≫ _ ≫ z) (eval_toProg_congr _ fun y => ?_)
+  rw [← finishH_known, Iso.inv_hom_id_assoc]
+
+theorem startB_stepF (v : Vals (post_secure.sim.Fields n m k ℓ t)) (vv vb va vq kf) :
+    Known (Fs n m k ℓ t).res (writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts
+        (Vals.append _ _ v (xsOf n m k ℓ t vv vb va vq kf))) (.inl (.inr .Start)) (writeAll [] [] [] PUnit.unit)
+      (writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts (Vals.append _ _ v (xsOf n m k ℓ t vv vb va vq (startB ℓ kf))))
+      (writeAll [] [] [] PUnit.unit) := by
+  refine Known.besideRW_inl _ _ _ _ (Hs n m k ℓ t) rfl v ?_
+  change Known ((PK n m k ℓ t).res.restrict (ρs n m k ℓ t).toRelabel) _ (.inl (.inr .Start)) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.parW_inl _ _ _ _ _ (HK n m k ℓ t) rfl _ ?_
+  exact startB_step ℓ kf
+
+theorem getA_stepF (v : Vals (post_secure.sim.Fields n m k ℓ t)) (vv vb va vq kf) :
+    Known (Fs n m k ℓ t).res (writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts
+        (Vals.append _ _ v (xsOf n m k ℓ t vv vb va vq kf))) (.inl (.inl .Get)) (writeAll [] [] [] PUnit.unit)
+      (writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts (Vals.append _ _ v (xsOf n m k ℓ t vv vb va vq (getA ℓ kf))))
+      (writeAll [] [] [RegTy.of (Option (BB84.Bits ℓ))] (keyOut ℓ kf.1 kf.2.1 kf.2.2.2.1, ())) := by
+  refine Known.besideRW_inl _ _ _ _ (Hs n m k ℓ t) rfl v ?_
+  change Known ((PK n m k ℓ t).res.restrict (ρs n m k ℓ t).toRelabel) _ (.inl (.inl .Get)) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.parW_inl _ _ _ _ _ (HK n m k ℓ t) rfl _ ?_
+  exact getA_step ℓ kf
+
+theorem getB_stepF (v : Vals (post_secure.sim.Fields n m k ℓ t)) (vv vb va vq kf) :
+    Known (Fs n m k ℓ t).res (writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts
+        (Vals.append _ _ v (xsOf n m k ℓ t vv vb va vq kf))) (.inl (.inr .Get)) (writeAll [] [] [] PUnit.unit)
+      (writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts (Vals.append _ _ v (xsOf n m k ℓ t vv vb va vq (getB ℓ kf))))
+      (writeAll [] [] [RegTy.of (Option (BB84.Bits ℓ))] (keyOut ℓ kf.1 kf.2.2.1 kf.2.2.2.2.1, ())) := by
+  refine Known.besideRW_inl _ _ _ _ (Hs n m k ℓ t) rfl v ?_
+  change Known ((PK n m k ℓ t).res.restrict (ρs n m k ℓ t).toRelabel) _ (.inl (.inr .Get)) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.parW_inl _ _ _ _ _ (HK n m k ℓ t) rfl _ ?_
+  exact getB_step ℓ kf
 
 end ACBB84
