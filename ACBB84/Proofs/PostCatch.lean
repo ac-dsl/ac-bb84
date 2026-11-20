@@ -22,10 +22,9 @@ noncomputable abbrev SIc := (KEY.E ℓ).iface ⊕ᵢ ((((QMEAS.A n).iface ⊕ᵢ
 
 /-- **The simulator's catch-up**, in the form the language compiles it: from what KEY showed (`sA gA sB gB`) and the
 simulator's fields, the moves Alice and Bob made since, run on the copies; then `κ`, on the fields after. -/
-noncomputable def catchK (sA gA sB gB : Bool) {α : Type} (v : Vals (post_secure.sim.Fields n m k ℓ t))
-    (κ : Vals (post_secure.sim.Fields n m k ℓ t) → QCode (SIc n m k ℓ t) ([] ++ᶜ post_secure.sim.QFields)
-      ([] ++ᶜ post_secure.sim.QFields) α) :
-    QCode (SIc n m k ℓ t) ([] ++ᶜ post_secure.sim.QFields) ([] ++ᶜ post_secure.sim.QFields) α :=
+noncomputable def catchK (sA gA sB gB : Bool) {Δ : List QSys} {α : Type} (v : Vals (post_secure.sim.Fields n m k ℓ t))
+    (κ : Vals (post_secure.sim.Fields n m k ℓ t) → QCode (SIc n m k ℓ t) ([] ++ᶜ post_secure.sim.QFields) Δ α) :
+    QCode (SIc n m k ℓ t) ([] ++ᶜ post_secure.sim.QFields) Δ α :=
   match v with
   | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
     have ac_v2777 := fun x θ π pa au θ' y aliceSent measured baDone answered abDone judged toAlice toBob =>
@@ -132,38 +131,19 @@ theorem QCode_ite_inr {P P' : Interface QSys} {Γ Δ : List QSys} {α : Type} (c
     (A B : QCode P' Γ Δ α) : (if c then A else B).inr (P := P) = if c then A.inr else B.inr := by
   split <;> rfl
 
-theorem catchK_bind (sA gA sB gB : Bool) {α : Type} (v : Vals (post_secure.sim.Fields n m k ℓ t))
-    (κ : Vals (post_secure.sim.Fields n m k ℓ t) → QCode (SIc n m k ℓ t) ([] ++ᶜ post_secure.sim.QFields)
-      ([] ++ᶜ post_secure.sim.QFields) α) :
+theorem catchK_bind (sA gA sB gB : Bool) {Δ : List QSys} {α : Type} (v : Vals (post_secure.sim.Fields n m k ℓ t))
+    (κ : Vals (post_secure.sim.Fields n m k ℓ t) → QCode (SIc n m k ℓ t) ([] ++ᶜ post_secure.sim.QFields) Δ α) :
     catchK n m k ℓ t sA gA sB gB v κ = (catchK n m k ℓ t sA gA sB gB v .done).bind κ := by
   obtain ⟨x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ⟨⟩⟩ := v
   simp only [catchK, QCode_ite_bind, QCode.bind]
 
-theorem catchK_eq (sA gA sB gB : Bool) {α : Type} (v : Vals (post_secure.sim.Fields n m k ℓ t))
-    (κ : Vals (post_secure.sim.Fields n m k ℓ t) → QCode (SIc n m k ℓ t) ([] ++ᶜ post_secure.sim.QFields)
-      ([] ++ᶜ post_secure.sim.QFields) α) :
+theorem catchK_eq (sA gA sB gB : Bool) {Δ : List QSys} {α : Type} (v : Vals (post_secure.sim.Fields n m k ℓ t))
+    (κ : Vals (post_secure.sim.Fields n m k ℓ t) → QCode (SIc n m k ℓ t) ([] ++ᶜ post_secure.sim.QFields) Δ α) :
     catchK n m k ℓ t sA gA sB gB v κ =
       ((catchC n m k ℓ t sA gA sB gB v .done).inr (P := (KEY.E ℓ).iface)).bind κ := by
   rw [catchK_bind]
   obtain ⟨x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ⟨⟩⟩ := v
   simp only [catchK, catchC, QCode_ite_bind, QCode_ite_inr, QCode.inr, QCode.bind]
-
-/-- The simulator at `ba.Deliver`: KEY looked at, the catch-up, then the delivery. -/
-theorem sim_baDeliver (q : Vals []) (v : Vals (post_secure.sim.Fields n m k ℓ t)) :
-    post_secure.sim.handle__part__part__part_ba_E_Deliver n m k ℓ t q v =
-      QCode.askQ [] [] [] (Sum.inl KEY.E.Tag.Look) [] [RegTy.of (Bool × Bool × Bool × Bool)] PUnit.unit
-        (Iso.refl _) (Iso.refl _) fun a => match a.1 with
-        | (sA, gA, sB, gB) => catchK n m k ℓ t sA gA sB gB v fun v' => match v' with
-          | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
-            QCode.askQ [] [] [] (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inl AUTHR.E.Tag.Deliver))))) [] []
-              PUnit.unit (Iso.refl _) (Iso.refl _) fun _ =>
-              if measured = true then
-                QCode.done ((), x, θ, π, pa, au, θ', y, aliceSent, measured, true, answered, abDone, judged, toAlice,
-                  toBob, ())
-              else QCode.done ((), x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged,
-                toAlice, toBob, ()) := by
-  unfold post_secure.sim.handle__part__part__part_ba_E_Deliver
-  rfl
 
 /-- KEY's look: what it shows, and its fields after (the four flags cleared). -/
 noncomputable abbrev lookOut (ℓ : ℕ) (v : Vals (KEY.Fields ℓ)) :
@@ -309,39 +289,78 @@ theorem look_stepP (RC : Resource (Pc n m k ℓ t)) (κv : Vals (KEY.Fields ℓ)
 
 /-! ### The eager run: the catch-up after each step (gate P1, `ba.Deliver`) -/
 
-/-- The simulator's delivery at `ba.Deliver`, once caught up. -/
-noncomputable def actBD (v' : Vals (post_secure.sim.Fields n m k ℓ t)) :
-    QCode (SIc n m k ℓ t) ([] ++ᶜ post_secure.sim.QFields) ([] ++ᶜ post_secure.sim.QFields)
-      (Vals ([] : List (RegTy QSys)) × Vals (post_secure.sim.Fields n m k ℓ t)) :=
-  match v' with
-  | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
-    QCode.askQ [] [] [] (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inl AUTHR.E.Tag.Deliver))))) [] []
-      PUnit.unit (Iso.refl _) (Iso.refl _) fun _ =>
-      if measured = true then
-        QCode.done ((), x, θ, π, pa, au, θ', y, aliceSent, measured, true, answered, abDone, judged, toAlice,
-          toBob, ())
-      else QCode.done ((), x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged,
-        toAlice, toBob, ())
+/-- **The simulator's action at each port, once caught up**: what follows its look and catch-up (at `qm.Put` the whole
+handler, whose catch-up carries the qubits in). -/
+noncomputable def simAct : (j : (IE n m k ℓ t).Port) → Vals ((IE n m k ℓ t).Q j) →
+    Vals (post_secure.sim.Fields n m k ℓ t) →
+    QCode (SIc n m k ℓ t) ((IE n m k ℓ t).QIn j ++ᶜ post_secure.sim.QFields)
+      ((IE n m k ℓ t).QOut j ++ᶜ post_secure.sim.QFields)
+      (Vals ((IE n m k ℓ t).A j) × Vals (post_secure.sim.Fields n m k ℓ t))
+  | .inl .Take => fun _ v => match v with
+    | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
+      QCode.askQ [] [] [BB84.Qubits n] (Sum.inr (Sum.inr (Sum.inl QMEAS.E.Tag.Take))) [] [RegTy.of Bool] PUnit.unit (Iso.refl _) (Iso.refl _) fun r =>
+        QCode.done ((r.1, PUnit.unit), x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ())
+  | .inl .Put => fun q v => post_secure.sim.handle__part_qm_E_Put n m k ℓ t q v
+  | .inl .Pass => fun _ v => match v with
+    | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
+      QCode.askQ [] [] [] (Sum.inr (Sum.inr (Sum.inl QMEAS.E.Tag.Pass))) [] [] PUnit.unit (Iso.refl _) (Iso.refl _) fun _ =>
+        QCode.done (PUnit.unit, x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ())
+  | .inr (.inl .Read) => fun _ v => match v with
+    | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
+      QCode.askQ [] [] [] (Sum.inr (Sum.inr (Sum.inr (Sum.inl AUTH.E.Tag.Read)))) [] [RegTy.of (Option (AliceMsg n m k ℓ t))] PUnit.unit (Iso.refl _) (Iso.refl _) fun r =>
+        QCode.done ((r.1, PUnit.unit), x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ())
+  | .inr (.inl .Deliver) => fun _ v => match v with
+    | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
+      QCode.askQ [] [] [] (Sum.inr (Sum.inr (Sum.inr (Sum.inl AUTH.E.Tag.Deliver)))) [] [] PUnit.unit (Iso.refl _) (Iso.refl _) fun _ =>
+        if (answered && !toBob) = true then
+          QCode.askQ [] [] [] (Sum.inl KEY.E.Tag.ToBob) [RegTy.of Bool] [] ((bobFinish y θ' (aliceMsg x θ π pa au θ')).1,
+            PUnit.unit) (Iso.refl _) (Iso.refl _) fun _ =>
+            QCode.done (PUnit.unit, x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, true, judged, toAlice,
+              true, ())
+        else QCode.done (PUnit.unit, x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ())
+  | .inr (.inr (.inl .Read)) => fun _ v => match v with
+    | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
+      QCode.askQ [] [] [] (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inl AUTHR.E.Tag.Read))))) [] [RegTy.of (Option (BobMsg n))] PUnit.unit (Iso.refl _) (Iso.refl _) fun r =>
+        QCode.done ((r.1, PUnit.unit), x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ())
+  | .inr (.inr (.inl .Deliver)) => fun _ v => match v with
+    | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
+      QCode.askQ [] [] [] (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inl AUTHR.E.Tag.Deliver))))) [] [] PUnit.unit (Iso.refl _) (Iso.refl _) fun _ =>
+        if measured = true then
+          QCode.done ((), x, θ, π, pa, au, θ', y, aliceSent, measured, true, answered, abDone, judged, toAlice, toBob, ())
+        else QCode.done ((), x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ())
+  | .inr (.inr (.inr .Read)) => fun _ v => match v with
+    | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
+      QCode.askQ [] [] [] (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr AUTHR.E.Tag.Read))))) [] [RegTy.of (Option Bool)] PUnit.unit (Iso.refl _) (Iso.refl _) fun r =>
+        QCode.done ((r.1, PUnit.unit), x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ())
+  | .inr (.inr (.inr .Deliver)) => fun _ v => match v with
+    | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
+      QCode.askQ [] [] [] (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr AUTHR.E.Tag.Deliver))))) [] [] PUnit.unit (Iso.refl _) (Iso.refl _) fun _ =>
+        if (judged && !toAlice) = true then
+          QCode.askQ [] [] [] (Sum.inl KEY.E.Tag.ToAlice) [RegTy.of Bool] [] ((bobFinish y θ' (aliceMsg x θ π pa au θ')).1,
+            PUnit.unit) (Iso.refl _) (Iso.refl _) fun _ =>
+            QCode.done (PUnit.unit, x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, true,
+              toBob, ())
+        else QCode.done (PUnit.unit, x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ())
 
-/-- **The simulator at `ba.Deliver` is its catch-up, then its delivery.** -/
-theorem sim_baDeliver_bind (q : Vals []) (v : Vals (post_secure.sim.Fields n m k ℓ t)) :
-    post_secure.sim.handle__part__part__part_ba_E_Deliver n m k ℓ t q v =
-      (lookCatch n m k ℓ t v).bind (actBD n m k ℓ t) := by
-  rw [sim_baDeliver]
+/-- KEY looked at and the catch-up, then `κ`: the look's continuation is the catch-up into `κ`. -/
+theorem lookCatch_bind (v : Vals (post_secure.sim.Fields n m k ℓ t)) {Δ : List QSys} {α : Type}
+    (κ : Vals (post_secure.sim.Fields n m k ℓ t) → QCode (SIc n m k ℓ t) ([] ++ᶜ post_secure.sim.QFields) Δ α) :
+    (lookCatch n m k ℓ t v).bind κ =
+      QCode.askQ [] [] [] (Sum.inl KEY.E.Tag.Look) [] [RegTy.of (Bool × Bool × Bool × Bool)] PUnit.unit
+        (Iso.refl _) (Iso.refl _) fun a => match a.1 with
+        | (sA, gA, sB, gB) => catchK n m k ℓ t sA gA sB gB v κ := by
   simp only [lookCatch, QCode.bind]
   congr 1
   funext a
   obtain ⟨⟨sA, gA, sB, gB⟩, ⟨⟩⟩ := a
-  exact (catchK_bind n m k ℓ t sA gA sB gB v _).trans rfl
+  exact (catchK_bind n m k ℓ t sA gA sB gB v _).symm
 
-/-- The simulator without its catch-up where the eager run has already caught up. -/
+/-- The simulator without its catch-up, for the eager run, which has already caught up. -/
 noncomputable def simE : HConv (SIq n m k ℓ t) (IE n m k ℓ t) where
   Ts := (simY n m k ℓ t).Ts
   qf := (simY n m k ℓ t).qf
   init := (simY n m k ℓ t).init
-  handle j := match j with
-    | .inr (.inr (.inl .Deliver)) => fun _ v => (actBD n m k ℓ t v).rename (σSI n m k ℓ t)
-    | j => (simY n m k ℓ t).handle j
+  handle j q v := (simAct n m k ℓ t j q v).rename (σSI n m k ℓ t)
 
 /-- The fused ideal system, the simulator without its catch-up. -/
 noncomputable abbrev Fs' : WRes ((KEY.H ℓ).sum (IE n m k ℓ t)) :=
@@ -366,44 +385,52 @@ noncomputable def kC (u : Vals (Fs n m k ℓ t).Ts) :
 noncomputable abbrev Cm : (Fs n m k ℓ t).res.State ⟶ (Fs n m k ℓ t).res.State :=
   readE (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts (kC n m k ℓ t)
 
-/-- `ba.Deliver`, on the fused ideal system. -/
-abbrev eBD : ((KEY.H ℓ).sum (IE n m k ℓ t)).Port := Sum.inr (Sum.inr (Sum.inr (Sum.inl AUTHR.E.Tag.Deliver)))
-
-private theorem comp_eval_congr {X : QSys} {Γ Δ : List QSys} {α : Type} {B : QSys} (m m' : X ⟶ ctx Γ) (hm : m = m')
+theorem comp_eval_congr {X : QSys} {Γ Δ : List QSys} {α : Type} {B : QSys} (m m' : X ⟶ ctx Γ) (hm : m = m')
     (c : QCode (Interface.empty (C := QSys)) Γ Δ α) {f f' : α → (ctx Δ ⟶ B)} (h : ∀ a, f a = f' a) :
     m ≫ (c.toProg fun a => .ret (f a)).eval = m' ≫ (c.toProg fun a => .ret (f' a)).eval := by
   rw [hm, eval_toProg_congr c h]
 
-/-- **Gate P1: at `ba.Deliver`, the step is the catch-up, then the step without it**, from the fields written. -/
-theorem bd_written (u : Vals (Fs n m k ℓ t).Ts) :
-    (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (eBD n m k ℓ t) ◁ writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts u) ≫
-        (Fs n m k ℓ t).res.step (eBD n m k ℓ t) =
-      (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (eBD n m k ℓ t) ◁ kC n m k ℓ t u) ≫
-        (Fs' n m k ℓ t).res.step (eBD n m k ℓ t) := by
+/-- **At an adversary port, from the fields written, the step is the catch-up, then the step without it.** -/
+abbrev EveWritten (j : (IE n m k ℓ t).Port) : Prop :=
+  ∀ u : Vals (Fs n m k ℓ t).Ts,
+    (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr j) ◁ writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts u) ≫
+        (Fs n m k ℓ t).res.step (Sum.inr j) =
+      (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr j) ◁ kC n m k ℓ t u) ≫ (Fs' n m k ℓ t).res.step (Sum.inr j)
+
+set_option hygiene false in
+/-- The proof of `EveWritten` at a port whose question is empty (its input the unit): the simulator's handler is its
+catch-up then its action (`lookCatch_bind`), the fused catch-up evaluated first, the casts erased. -/
+local macro "eve_written " j:term:max g:ident : tactic => `(tactic| (
+  intro u
   have h1 : (Fs n m k ℓ t).StepIs (besideRPC (Xs n m k ℓ t) (pcXs n m k ℓ t) (simY n m k ℓ t)) :=
     WRes.ofCode_stepIs _ _ _ _
   have h2 : (Fs' n m k ℓ t).StepIs (besideRPC (Xs n m k ℓ t) (pcXs n m k ℓ t) (simE n m k ℓ t)) :=
     WRes.ofCode_stepIs _ _ _ _
-  have hIn : ((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (eBD n m k ℓ t) = 𝟙_ QSys := rfl
-  rw [h1 (eBD n m k ℓ t) u]
-  have hw : ((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (eBD n m k ℓ t) ◁ kC n m k ℓ t u =
+  have hIn : ((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr $j) = 𝟙_ QSys := rfl
+  rw [h1 (Sum.inr $j) u]
+  have hw : ((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr $j) ◁ kC n m k ℓ t u =
       (λ_ _).hom ≫ kC n m k ℓ t u ≫ (λ_ _).inv := id_whiskerLeft _
   have hs : ∀ u', writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts u' ≫ (λ_ (Fs n m k ℓ t).res.State).inv ≫
-      (Fs' n m k ℓ t).res.step (eBD n m k ℓ t) = (λ_ (ctx (Fs n m k ℓ t).qf)).inv ≫
-      (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (eBD n m k ℓ t) ◁ writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts u') ≫
-        (Fs' n m k ℓ t).res.step (eBD n m k ℓ t) := fun u' => leftUnitor_inv_naturality_assoc _ _
+      (Fs' n m k ℓ t).res.step (Sum.inr $j) = (λ_ (ctx (Fs n m k ℓ t).qf)).inv ≫
+      (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr $j) ◁ writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts u') ≫
+        (Fs' n m k ℓ t).res.step (Sum.inr $j) := fun u' => leftUnitor_inv_naturality_assoc _ _
   rw [hw, Category.assoc, Category.assoc, kC, eval_toProg_comp]
-  rw [eval_toProg_congr (ccF n m k ℓ t u) (fun u' => by rw [AC.Prog.eval_ret, hs, h2 (eBD n m k ℓ t) u'])]
-  have hY : ∀ q v, (simY n m k ℓ t).handle (.inr (.inr (.inl .Deliver))) q v =
-      ((lookCatch n m k ℓ t v).rename (σSI n m k ℓ t)).bind fun v' => (actBD n m k ℓ t v').rename (σSI n m k ℓ t) :=
-    fun q v => (congrArg (QCode.rename (σSI n m k ℓ t)) (sim_baDeliver_bind n m k ℓ t q v)).trans
-      (QCode.rename_bind _ _ _)
-  have hE : ∀ q v, (simE n m k ℓ t).handle (.inr (.inr (.inl .Deliver))) q v =
-      (actBD n m k ℓ t v).rename (σSI n m k ℓ t) := fun _ _ => rfl
-  have hpc : besideRPC (Xs n m k ℓ t) (pcXs n m k ℓ t) (simY n m k ℓ t) (eBD n m k ℓ t) u =
-      stackHandle (Xs n m k ℓ t).right (pcXs n m k ℓ t).right (simY n m k ℓ t) (.inr (.inr (.inl .Deliver))) ⟨⟩ u := rfl
-  have hpc' : ∀ a, besideRPC (Xs n m k ℓ t) (pcXs n m k ℓ t) (simE n m k ℓ t) (eBD n m k ℓ t) a =
-      stackHandle (Xs n m k ℓ t).right (pcXs n m k ℓ t).right (simE n m k ℓ t) (.inr (.inr (.inl .Deliver))) ⟨⟩ a :=
+  rw [eval_toProg_congr (ccF n m k ℓ t u) (fun u' => by rw [AC.Prog.eval_ret, hs, h2 (Sum.inr $j) u'])]
+  have hY : ∀ q v, (simY n m k ℓ t).handle $j q v =
+      ((lookCatch n m k ℓ t v).rename (σSI n m k ℓ t)).bind fun v' =>
+        (simAct n m k ℓ t $j q v').rename (σSI n m k ℓ t) :=
+    fun q v => by
+      change Vals (post_secure.sim.Fields n m k ℓ t) at v
+      rw [← QCode.rename_bind, lookCatch_bind]
+      show QCode.rename _ ($g n m k ℓ t q v) = _
+      unfold $g
+      rfl
+  have hE : ∀ q v, (simE n m k ℓ t).handle $j q v = (simAct n m k ℓ t $j q v).rename (σSI n m k ℓ t) :=
+    fun _ _ => rfl
+  have hpc : besideRPC (Xs n m k ℓ t) (pcXs n m k ℓ t) (simY n m k ℓ t) (Sum.inr $j) u =
+      stackHandle (Xs n m k ℓ t).right (pcXs n m k ℓ t).right (simY n m k ℓ t) $j ⟨⟩ u := rfl
+  have hpc' : ∀ a, besideRPC (Xs n m k ℓ t) (pcXs n m k ℓ t) (simE n m k ℓ t) (Sum.inr $j) a =
+      stackHandle (Xs n m k ℓ t).right (pcXs n m k ℓ t).right (simE n m k ℓ t) $j ⟨⟩ a :=
     fun _ => rfl
   rw [hpc, stackHandle, hY]
   dsimp only [simY]
@@ -422,6 +449,16 @@ theorem bd_written (u : Vals (Fs n m k ℓ t).Ts) :
   simp only [eqToIso.hom, eqToHom_refl, Prog.precomp, Category.id_comp]
   refine comp_eval_congr _ _ rfl _ fun a => ?_
   erw [eqToIso.hom, eqToHom_refl, Category.id_comp]
-  exact eval_toProg_congr _ fun b => (Category.id_comp _).symm
+  exact eval_toProg_congr _ fun b => (Category.id_comp _).symm))
+
+theorem eve_qmTake : EveWritten n m k ℓ t (.inl .Take) := by eve_written (.inl .Take) post_secure.sim.handle__part_qm_E_Take
+theorem eve_qmPass : EveWritten n m k ℓ t (.inl .Pass) := by eve_written (.inl .Pass) post_secure.sim.handle__part_qm_E_Pass
+theorem eve_abRead : EveWritten n m k ℓ t (.inr (.inl .Read)) := by eve_written (.inr (.inl .Read)) post_secure.sim.handle__part__part_ab_E_Read
+theorem eve_abDeliver : EveWritten n m k ℓ t (.inr (.inl .Deliver)) := by eve_written (.inr (.inl .Deliver)) post_secure.sim.handle__part__part_ab_E_Deliver
+theorem eve_baRead : EveWritten n m k ℓ t (.inr (.inr (.inl .Read))) := by eve_written (.inr (.inr (.inl .Read))) post_secure.sim.handle__part__part__part_ba_E_Read
+theorem eve_baDeliver : EveWritten n m k ℓ t (.inr (.inr (.inl .Deliver))) := by eve_written (.inr (.inr (.inl .Deliver))) post_secure.sim.handle__part__part__part_ba_E_Deliver
+theorem eve_vbRead : EveWritten n m k ℓ t (.inr (.inr (.inr .Read))) := by eve_written (.inr (.inr (.inr .Read))) post_secure.sim.handle__part__part__part_vb_E_Read
+theorem eve_vbDeliver : EveWritten n m k ℓ t (.inr (.inr (.inr .Deliver))) := by eve_written (.inr (.inr (.inr .Deliver))) post_secure.sim.handle__part__part__part_vb_E_Deliver
+
 
 end ACBB84
