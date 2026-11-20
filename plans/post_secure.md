@@ -336,4 +336,15 @@ Kept the fused route (`Fs`, `Cm`, `EveWritten`): `hom_of_written` absorbs pinche
   `maxRecDepth 20000` (as `Interp_den`).
 - **Next**: `hstep` at every port for `homOn_of_written` (adversary: `EveWritten`, now all nine; honest: `honest_*`),
   `hinitI`, the eager run `RUNe` and the assembly.
+- **Done (2026-11-20, night): the eager simulation** (`Proofs/PostRun.lean`, standard axioms): `RUNe` (the simulator
+  without its catch-up, the catch-up after every step; KEY's honest steps taken from `Fs` directly), `eagerHom :
+  HomOn Fs.res RUNe` from `homOn_of_written` (`NF`, `kC`; `hinitI` from `codeInit_fuse_normal`, `hstepI_all`,
+  `hstep_all`: `hstep_honest` from `honest_*`, `hstep_eve` from the nine `EveWritten`), and `eager_obs`.
+  Kernel pitfall: never make the kernel compare `Fs'.res.State` with `Fs.res.State` (same head, so it unfolds both
+  systems: deterministic timeout, even for `rfl : Fs'.step (inl a) = Fs.step (inl a)`); write the state as
+  `ctx (regs Fs.Ts ++ᶜ Fs.qf)` and take honest steps from `Fs`.
+- **Next (S1, last part)**: chain the ideal world to `RUNe` (`idealHom` is on `Fs` restricted by `μs` then `id.sum eR`;
+  needs `eager_obs` under those restrictions: a `HomOn.restrict`, or `attach` of a restriction as a relabelled
+  distinguisher), then `RUNe` against `RUN ideal` (the real protocol's shape, `PostReal`'s fused system with the ideal
+  key source).
 
