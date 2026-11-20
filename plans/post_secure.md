@@ -310,4 +310,20 @@ Kept the fused route (`Fs`, `Cm`, `EveWritten`): `hom_of_written` absorbs pinche
   3. `EveWritten` at `qm.Put`: both sides through `Interp` (`Θ = [Qubits n]` against `In ◁` the `Θ = []` one), by
      induction on the result (`det`: written fields; `br`: `whiskerLeft_eq_braiding` and `eval_extend`).
 - Then `hstep` at every port (adversary: `EveWritten`; honest: `honest_*`), assembly.
+- **Done (2026-11-20, later)**: steps 1–2 above (`run_askQ_knownΘ`/`run_askQ_branchΘ` in `PostKnown`; PostSem over `Θ`,
+  `Br`/`Br_nil`, `sem_blocks`); `Proofs/PostPut.lean`: `simAct` at Put is now the put alone; `lookBlocks Θ`,
+  `put_handler` (the generated handler is `lookBlocks [Qubits n]` then the put), `sem_lookBlocks`, and the semantic
+  frame `Fr Θ := β ≫ (λ⁻¹ ▷ ctx Θ)`, `Br_frame`, `Interp_frame` (a result run on with `Θ` behind is the result with
+  nothing behind, beside `Θ`, when its leaves are).
+- **Remaining for `EveWritten` at Put** (state it for `u = append v (xsOf vv vb va vq kf)`, then all `u` by
+  `Vals.append_split`):
+  - LHS to run level: `WRes.step_of_hom` with `Hs` (as `Known.besideRW_inl` does through `Known.fused`), then the
+    attached converter's step from written fields as the handler run against `Xs.right` (look in ac-helpers
+    `hom_attach_of_portsW`'s proof / `LeafE`); or fused-level via ac-helpers `stack_ports` (eval of `stackHandle`
+    = `eqToHom ≫ eval(interpW … leafFinRW)`) and `run_toProg_interpW` backwards. Then `put_handler`,
+    `QCode.rename_bind`, `toProg_bind`, `sem_lookBlocks`.
+  - Generalise `Interp_frame` with a post-map `N` on the `Θ` side (`Interp Θ r κ' ≫ N = Fr ≫ (Interp QF r κ ▷ Θ) ≫ M`;
+    `br` by `eval_toProg_comp` into `Br`), with `M := (gJoin ▷ Θ) ≫ braid ≫ Fs'.step (inr Put)`.
+  - RHS: `kC_sem`, `whiskerLeft_eq_braiding`; leaves (`H`): `Fs'` from written fields by the same bridge (a `Hom` for
+    `Fs'` like `Hs`, `besideR_hom_init` with `simE`), `gJoin_append'`.
 
