@@ -61,7 +61,7 @@ noncomputable def wF (kf : Vals (KEY.Fields ℓ)) (v : SF n m k ℓ t) (c : Cop 
 set_option maxRecDepth 20000 in
 /-- **A result run on, the simulator's fields written back**: leaf by leaf, the fields written. -/
 theorem Interp_den (kf : Vals (KEY.Fields ℓ)) : ∀ r : CRes n m k ℓ t,
-    jF n m k ℓ t ≫ Interp kf r
+    jF n m k ℓ t ≫ Interp post_secure.sim.QFields kf r
         (fun v' => .ret (writeAll [] post_secure.sim.QFields (post_secure.sim.Fields n m k ℓ t) v')) ≫
       gF n m k ℓ t = DenL (wF kf) r
   | .det v c => by
@@ -73,7 +73,7 @@ theorem Interp_den (kf : Vals (KEY.Fields ℓ)) : ∀ r : CRes n m k ℓ t,
     unfold jF gF wF
     exact h
   | .br θ' f => by
-    simp only [Interp, DenL, Category.assoc]
+    simp only [Interp, DenL, Category.assoc, Br_nil]
     rw [eval_toProg_comp]
     simp only [AC.Prog.eval_ret, Category.assoc, ← Interp_den kf (f _), jF'_jF_assoc]
 

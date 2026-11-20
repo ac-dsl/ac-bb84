@@ -122,10 +122,10 @@ macro "closed_block" : tactic => `(tactic| (
   simp only [Closed, normV, blkA, blkB, blkGA, blkGB]
   split_ifs <;> simp_all [QCode.bind, QCode_ite_bind, normV, Bool.and_assoc, Bool.and_comm, Bool.and_left_comm]))
 
-theorem closed_blkA (f : Bool) (v : SF n m k ℓ t) : Closed (blkA n m k ℓ t f (normV v)) := by closed_block
-theorem closed_blkGA (f : Bool) (v : SF n m k ℓ t) : Closed (blkGA n m k ℓ t f (normV v)) := by closed_block
-theorem closed_blkGB (f : Bool) (v : SF n m k ℓ t) : Closed (blkGB n m k ℓ t f (normV v)) := by closed_block
-theorem closed_blkB (f : Bool) (v : SF n m k ℓ t) : Closed (blkB n m k ℓ t f (normV v)) := by closed_block
+theorem closed_blkA (f : Bool) (v : SF n m k ℓ t) : Closed (blkA n m k ℓ t post_secure.sim.QFields f (normV v)) := by closed_block
+theorem closed_blkGA (f : Bool) (v : SF n m k ℓ t) : Closed (blkGA n m k ℓ t post_secure.sim.QFields f (normV v)) := by closed_block
+theorem closed_blkGB (f : Bool) (v : SF n m k ℓ t) : Closed (blkGB n m k ℓ t post_secure.sim.QFields f (normV v)) := by closed_block
+theorem closed_blkB (f : Bool) (v : SF n m k ℓ t) : Closed (blkB n m k ℓ t post_secure.sim.QFields f (normV v)) := by closed_block
 
 theorem closed_catch (sA gA sB gB : Bool) (v : SF n m k ℓ t) :
     Closed (catchK n m k ℓ t sA gA sB gB (normV v) .done) := by

@@ -293,6 +293,117 @@ theorem run_askQ_of_known (R : Resource P) {X₀ : C} (w G : X₀ ⟶ R.State) (
   subst hq ha
   exact run_askQ_known R w G i Xs Us q eIn eOut k κ a h
 
+/-! ### A question with values behind it (`askQ [] Θ []`) -/
+
+/-- A question asked with `Θ` behind: written in front, then braided past `Θ`, is the step beside `Θ`. -/
+theorem askQ_inΘ (R : Resource P) (Θ : List C) {X₀ : C} (w : X₀ ⟶ R.State) (i : P.Port) (Xs : List (RegTy C))
+    (q : Vals Xs) (eIn : P.In i ≅ ctx (regs Xs ++ᶜ [])) :
+    (((appendIso [] Θ).hom ≫ (writeAll [] [] Xs q ▷ ctx Θ) ≫ (eIn.inv ▷ ctx Θ)) ▷ X₀) ≫
+      ((β_ (P.In i) (ctx Θ)).hom ▷ X₀) ≫ (α_ (ctx Θ) (P.In i) X₀).hom ≫
+        (ctx Θ ◁ ((P.In i ◁ w) ≫ R.step i)) =
+      ctx Θ ◁ ((λ_ X₀).inv ≫ ((writeAll [] [] Xs q ≫ eIn.inv) ▷ X₀) ≫ (P.In i ◁ w) ≫ R.step i) := by
+  simp only [appendIso, Iso.symm_hom, comp_whiskerRight, Category.assoc, MonoidalCategory.whiskerLeft_comp]
+  rw [← comp_whiskerRight_assoc (eIn.inv ▷ ctx Θ), ← comp_whiskerRight_assoc (writeAll [] [] Xs q ▷ ctx Θ),
+    BraidedCategory.braiding_naturality_left, BraidedCategory.braiding_naturality_left_assoc,
+    braiding_tensorUnit_left]
+  dsimp only [ctx]
+  simp only [comp_whiskerRight, Category.assoc]
+  monoidal
+
+/-- An answer with `Θ` behind: written beside `Θ`, then braided back and read, is written in front of `Θ`. -/
+theorem askQ_outΘ (R : Resource P) (Θ : List C) (i : P.Port) (Us : List (RegTy C))
+    (eOut : P.Out i ≅ ctx (regs Us ++ᶜ [])) (a : Vals Us) :
+    (ctx Θ ◁ ((λ_ R.State).inv ≫ ((writeAll [] [] Us a ≫ eOut.inv) ▷ R.State))) ≫
+      (α_ (ctx Θ) (P.Out i) R.State).inv ≫ ((β_ (ctx Θ) (P.Out i)).hom ▷ R.State) ≫
+        (((eOut.hom ▷ ctx Θ) ≫ (assocJoin (regs Us) [] Θ).hom) ▷ R.State) =
+      writeAll [] ([] ++ᶜ Θ) Us a ▷ R.State := by
+  have e1 : (writeAll [] [] Us a ▷ ctx Θ) ≫ (assocJoin (regs Us) [] Θ).hom =
+      (join [] Θ).hom ≫ writeAll [] ([] ++ᶜ Θ) Us a := by
+    rw [← cancel_mono (assocJoin (regs Us) [] Θ).inv, Category.assoc, Iso.hom_inv_id, Category.comp_id,
+      Category.assoc, writeAll_assocJoin_inv, Iso.hom_inv_id_assoc]
+  simp only [MonoidalCategory.whiskerLeft_comp, Category.assoc]
+  rw [associator_inv_naturality_middle_assoc, ← comp_whiskerRight_assoc,
+    BraidedCategory.braiding_naturality_right, braiding_tensorUnit_right]
+  simp only [comp_whiskerRight, Category.assoc]
+  rw [← comp_whiskerRight_assoc (eOut.inv ▷ ctx Θ) (eOut.hom ▷ ctx Θ), ← comp_whiskerRight eOut.inv eOut.hom,
+    Iso.inv_hom_id, id_whiskerRight, id_whiskerRight, Category.id_comp,
+    ← comp_whiskerRight (writeAll [] [] Us a ▷ ctx Θ), e1]
+  simp only [join, appendIso, Iso.symm_hom, Iso.symm_inv, comp_whiskerRight]
+  dsimp only [ctx]
+  monoidal
+
+/-- **A question with `Θ` behind, to a port whose step is known**: the answer read back, the resource's state the
+known one, `Θ` untouched. -/
+theorem run_askQ_knownΘ (R : Resource P) (Θ : List C) {X₀ : C} (w G : X₀ ⟶ R.State) (i : P.Port)
+    (Xs Us : List (RegTy C)) (q : Vals Xs) (eIn : P.In i ≅ ctx (regs Xs ++ᶜ [])) (eOut : P.Out i ≅ ctx (regs Us ++ᶜ []))
+    {Δ : List C} {α : Type} {B : C} (k : Vals Us → QCode P ([] ++ᶜ Θ) Δ α) (κ : α → Prog P (ctx Δ) B) (a : Vals Us)
+    (hstep : ((writeAll [] [] Xs q ≫ eIn.inv) ▷ X₀) ≫ (P.In i ◁ w) ≫ R.step i =
+      (λ_ X₀).hom ≫ G ≫ (λ_ R.State).inv ≫ ((writeAll [] [] Us a ≫ eOut.inv) ▷ R.State)) :
+    (ctx ([] ++ᶜ Θ) ◁ w) ≫ run R ((QCode.askQ [] Θ [] i Xs Us q eIn eOut k).toProg κ) =
+      (ctx ([] ++ᶜ Θ) ◁ G) ≫ run R ((k a).toProg κ) := by
+  simp only [QCode.toProg]
+  rw [whiskerLeft_run_precomp, whiskerLeft_run_callAt, reassoc_of% askQ_inΘ, hstep, run_precomp]
+  have hout := askQ_outΘ R Θ i Us eOut a
+  simp only [MonoidalCategory.whiskerLeft_comp, Category.assoc, Iso.inv_hom_id_assoc] at hout ⊢
+  rw [reassoc_of% hout, run_writeAll_readAll]
+
+/-- **A question with `Θ` behind, to a port whose step branches over code**: that code, run with `Θ` behind, then
+in each branch the answer read back. -/
+theorem run_askQ_branchΘ (R : Resource P) (Θ : List C) {X₀ : C} (w : X₀ ⟶ R.State) (i : P.Port)
+    (Xs Us : List (RegTy C)) (q : Vals Xs) (eIn : P.In i ≅ ctx (regs Xs ++ᶜ [])) (eOut : P.Out i ≅ ctx (regs Us ++ᶜ []))
+    {Γ Γ' : List C} {Y : Type} (c : QCode (Interface.empty (C := C)) Γ Γ' Y) (Pre : 𝟙_ C ⊗ X₀ ⟶ ctx Γ)
+    (G : Y → (ctx Γ' ⟶ R.State)) (a : Y → Vals Us)
+    {Δ : List C} {α : Type} {B : C} (k : Vals Us → QCode P ([] ++ᶜ Θ) Δ α) (κ : α → Prog P (ctx Δ) B)
+    (hstep : ((writeAll [] [] Xs q ≫ eIn.inv) ▷ X₀) ≫ (P.In i ◁ w) ≫ R.step i =
+      Pre ≫ (c.toProg fun y => .ret (G y ≫ (λ_ R.State).inv ≫ ((writeAll [] [] Us (a y) ≫ eOut.inv) ▷ R.State))).eval) :
+    (ctx ([] ++ᶜ Θ) ◁ w) ≫ run R ((QCode.askQ [] Θ [] i Xs Us q eIn eOut k).toProg κ) =
+      (β_ (ctx Θ) X₀).hom ≫ (((λ_ X₀).inv ≫ Pre) ▷ ctx Θ) ≫ (join Γ Θ).hom ≫
+        ((c.extend Θ).toProg fun y => .ret ((join Γ' Θ).inv ≫ (G y ▷ ctx Θ) ≫ (β_ R.State (ctx Θ)).hom ≫
+          run R ((k (a y)).toProg κ))).eval := by
+  simp only [QCode.toProg]
+  rw [whiskerLeft_run_precomp, whiskerLeft_run_callAt, reassoc_of% askQ_inΘ, hstep, run_precomp,
+    ← Category.assoc, whiskerLeft_eq_braiding, comp_whiskerRight]
+  simp only [comp_whiskerRight, Category.assoc]
+  rw [← eval_extend (C := C) Θ c, Category.assoc, eval_toProg_comp]
+  congr 3
+  refine congrArg ((join Γ Θ).hom ≫ ·) (eval_toProg_congr _ fun y => ?_)
+  simp only [AC.Prog.eval_ret, Category.assoc]
+  congr 1
+  simp only [comp_whiskerRight, Category.assoc]
+  rw [← SymmetricCategory.braiding_swap_eq_inv_braiding]
+  congr 1
+  have h := askQ_outΘ R Θ i Us eOut (a y)
+  rw [← run_writeAll_readAll R [] ([] ++ᶜ Θ) Us (a y) (fun u => (k u).toProg κ), ← h]
+  simp only [comp_whiskerRight, MonoidalCategory.whiskerLeft_comp, Category.assoc,
+    BraidedCategory.braiding_naturality_left_assoc]
+
+theorem run_askQ_of_knownΘ (R : Resource P) (Θ : List C) {X₀ : C} (w G : X₀ ⟶ R.State) (i : P.Port)
+    (Xs Us : List (RegTy C)) (q : Vals Xs) (eIn : P.In i ≅ ctx (regs Xs ++ᶜ [])) (eOut : P.Out i ≅ ctx (regs Us ++ᶜ []))
+    {Δ : List C} {α : Type} {B : C} (k : Vals Us → QCode P ([] ++ᶜ Θ) Δ α) (κ : α → Prog P (ctx Δ) B) (a : Vals Us)
+    {qi : 𝟙_ C ⟶ P.In i} {ao : 𝟙_ C ⟶ P.Out i} (hq : writeAll [] [] Xs q ≫ eIn.inv = qi)
+    (ha : writeAll [] [] Us a ≫ eOut.inv = ao) (h : Known R w i qi G ao) :
+    (ctx ([] ++ᶜ Θ) ◁ w) ≫ run R ((QCode.askQ [] Θ [] i Xs Us q eIn eOut k).toProg κ) =
+      (ctx ([] ++ᶜ Θ) ◁ G) ≫ run R ((k a).toProg κ) := by
+  subst hq ha
+  exact run_askQ_knownΘ R Θ w G i Xs Us q eIn eOut k κ a h
+
+theorem run_askQ_branchΘ' (R : Resource P) (Θ : List C) {X₀ : C} (w : X₀ ⟶ R.State) (i : P.Port)
+    (Xs Us : List (RegTy C)) (q : Vals Xs) (eIn : P.In i ≅ ctx (regs Xs ++ᶜ [])) (eOut : P.Out i ≅ ctx (regs Us ++ᶜ []))
+    {Γ Γ' : List C} {Y : Type} (c : QCode (Interface.empty (C := C)) Γ Γ' Y) (Pre : 𝟙_ C ⊗ X₀ ⟶ ctx Γ)
+    (G : Y → (ctx Γ' ⟶ R.State)) (a : Y → Vals Us)
+    {Δ : List C} {α : Type} {B : C} (k : Vals Us → QCode P ([] ++ᶜ Θ) Δ α) (κ : α → Prog P (ctx Δ) B)
+    {qi : 𝟙_ C ⟶ P.In i} {ao : Y → (𝟙_ C ⟶ P.Out i)} (hq : writeAll [] [] Xs q ≫ eIn.inv = qi)
+    (ha : ∀ y, writeAll [] [] Us (a y) ≫ eOut.inv = ao y)
+    (hstep : (qi ▷ X₀) ≫ (P.In i ◁ w) ≫ R.step i =
+      Pre ≫ (c.toProg fun y => .ret (G y ≫ (λ_ R.State).inv ≫ (ao y ▷ R.State))).eval) :
+    (ctx ([] ++ᶜ Θ) ◁ w) ≫ run R ((QCode.askQ [] Θ [] i Xs Us q eIn eOut k).toProg κ) =
+      (β_ (ctx Θ) X₀).hom ≫ (((λ_ X₀).inv ≫ Pre) ▷ ctx Θ) ≫ (join Γ Θ).hom ≫
+        ((c.extend Θ).toProg fun y => .ret ((join Γ' Θ).inv ≫ (G y ▷ ctx Θ) ≫ (β_ R.State (ctx Θ)).hom ≫
+          run R ((k (a y)).toProg κ))).eval := by
+  subst hq
+  obtain rfl : ao = fun y => writeAll [] [] Us (a y) ≫ eOut.inv := funext fun y => (ha y).symm
+  exact run_askQ_branchΘ R Θ w i Xs Us q eIn eOut c Pre G a k κ hstep
+
 end known
 
 end ACLang
