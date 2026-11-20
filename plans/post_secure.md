@@ -273,8 +273,22 @@ Kept the fused route (`Fs`, `Cm`, `EveWritten`): `hom_of_written` absorbs pinche
 - **Bob's measurement**: on `Xs` its code is a fixed measuring code `measC`, then the fields with `measured` set
   (`meas_code`, syntactic); run against a resource, a question whose step branches over code is that code, then the
   rest (`run_askQ_branch`).
-- **Next**: the catch-up's semantics as a pure Lean function `CU` (a result: fields after, or one branch over Bob's
+- **Done (2026-11-20)**: the catch-up's effect is a Lean value (`CRes`, `CU`, `Proofs/PostSem.lean`), proved against
+  KEY and its copies block by block (`sem_blkA/B/GA/GB`, `sem_catch`); the catch-up map on written fields is that
+  effect run on (`kC_sem`, 11k). The blocks commute and are idempotent (`Proofs/PostCU.lean`), so catching up on one
+  more move is catching up after (`CU_sA`, `CU_gA`, `CU_gB`; `CU_sB` needs `abDone → measured`). At KEY's four honest
+  ports the eager step commutes with the catch-up from the fields written (`Proofs/PostHonest.lean`,
+  `honest_startA/startB/getA/getB`, via the leafwise reading `DenL`).
+  Pitfalls: terms equal only up to unfolding (`(Fs ..).Ts` against the expanded lists, `[] ++ᶜ Γ` against `Γ`,
+  `(simY ..).Ts` against `sim.Fields`) make `rw` motives fail and `exact` slow or recursive; give helper maps a
+  declared type (`jF`, `gF`, `wF` as `def`s) and state lemmas in the goal's own syntax. A term-mode proof can pass
+  the elaborator cheaply and still take minutes in the kernel (`debug.skipKernelTC` locates it); proving the same
+  step through the `Known` lifting instead was instant.
+- **Next (was)**: the catch-up's semantics as a pure Lean function `CU` (a result: fields after, or one branch over Bob's
   outcome), proved once against `Xs` (cases on the four guards and on QMEAS's `ready`/`measured`); then each honest
   port is a Lean identity about `CU` (`F ∪ {g}` versus `F`, then `{g}`), with the invariant
-  `judged → abDone → answered → baDone → measured` only where Bob's measurement meets his verdict. Then the HomOn
-  wrapper (normaliser: the invariant forced on the simulator's fields), `qm.Put`, assembly.
+  `judged → abDone → answered → baDone → measured` only where Bob's measurement meets his verdict.
+- **Remaining for the catch-up simulation**: a written-state `HomOn` builder (`homOn_of_written`, normaliser forcing
+  the invariant on the simulator's fields); `step_I` at every port (honest: KEY's steps keep the simulator's fields;
+  adversary: the catch-up and the simulator's actions keep the invariant); `qm.Put`'s `EveWritten`; assembly. Then
+  the eager run against `RUN ideal` (the real protocol's shape).
