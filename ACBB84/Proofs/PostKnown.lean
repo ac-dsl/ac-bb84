@@ -265,6 +265,23 @@ theorem run_askQ_branch (R : Resource P) {X₀ : C} (w : X₀ ⟶ R.State) (i : 
   rw [reassoc_of% hout, run_writeAll_readAll]
   rw [leftUnitor_inv_naturality_assoc]
 
+
+/-- `run_askQ_branch`, from a step whose question and answers are the code's, casts aside. -/
+theorem run_askQ_branch' (R : Resource P) {X₀ : C} (w : X₀ ⟶ R.State) (i : P.Port)
+    (Xs Us : List (RegTy C)) (q : Vals Xs) (eIn : P.In i ≅ ctx (regs Xs ++ᶜ [])) (eOut : P.Out i ≅ ctx (regs Us ++ᶜ []))
+    {Γ Γ' : List C} {Y : Type} (c : QCode (Interface.empty (C := C)) Γ Γ' Y) (Pre : 𝟙_ C ⊗ X₀ ⟶ ctx Γ)
+    (G : Y → (ctx Γ' ⟶ R.State)) (a : Y → Vals Us)
+    {Δ : List C} {α : Type} {B : C} (k : Vals Us → QCode P ([] ++ᶜ []) Δ α) (κ : α → Prog P (ctx Δ) B)
+    {qi : 𝟙_ C ⟶ P.In i} {ao : Y → (𝟙_ C ⟶ P.Out i)} (hq : writeAll [] [] Xs q ≫ eIn.inv = qi)
+    (ha : ∀ y, writeAll [] [] Us (a y) ≫ eOut.inv = ao y)
+    (hstep : (qi ▷ X₀) ≫ (P.In i ◁ w) ≫ R.step i =
+      Pre ≫ (c.toProg fun y => .ret (G y ≫ (λ_ R.State).inv ≫ (ao y ▷ R.State))).eval) :
+    (ctx ([] ++ᶜ []) ◁ w) ≫ run R ((QCode.askQ [] [] [] i Xs Us q eIn eOut k).toProg κ) =
+      Pre ≫ (c.toProg fun y => .ret ((λ_ _).inv ≫ (ctx ([] ++ᶜ []) ◁ G y) ≫ run R ((k (a y)).toProg κ))).eval := by
+  subst hq
+  obtain rfl : ao = fun y => writeAll [] [] Us (a y) ≫ eOut.inv := funext fun y => (ha y).symm
+  exact run_askQ_branch R w i Xs Us q eIn eOut c Pre G a k κ hstep
+
 /-- `run_askQ_known`, from a known step whose question and answer are the code's, casts aside. -/
 theorem run_askQ_of_known (R : Resource P) {X₀ : C} (w G : X₀ ⟶ R.State) (i : P.Port)
     (Xs Us : List (RegTy C)) (q : Vals Xs) (eIn : P.In i ≅ ctx (regs Xs ++ᶜ [])) (eOut : P.Out i ≅ ctx (regs Us ++ᶜ []))
@@ -588,6 +605,20 @@ theorem meas_code (vv vb va pr tk kf) :
     QCode.readC, QCode.place, QCode.extend, QCode.reindex, Option.getD_some]
 
 
+variable (n m k ℓ t) in
+/-- Bob's bases written as the question, in front of the copies' quantum fields. -/
+noncomputable abbrev Pre (θ' : BB84.Bits n) : ctx ([] ++ᶜ post_secure.sim.QFields) ⊗ ctx (Xs n m k ℓ t).qf ⟶
+    ctx (regs ((SIq n m k ℓ t).Q (measP n m k ℓ t)) ++ᶜ ((SIq n m k ℓ t).QIn (measP n m k ℓ t) ++ᶜ (Xs n m k ℓ t).qf)) :=
+  ((writeAll [] [] [RegTy.of (BB84.Bits n)] (θ', ())) ▷ ctx (Xs n m k ℓ t).qf) ≫
+    (assocJoin (regs ((SIq n m k ℓ t).Q (measP n m k ℓ t))) ((SIq n m k ℓ t).QIn (measP n m k ℓ t))
+      (Xs n m k ℓ t).qf).hom
+
+variable (n m k ℓ t) in
+/-- After Bob's measurement: the quantum fields back behind the simulator's context. -/
+noncomputable abbrev Jm : ctx ((SIq n m k ℓ t).QOut (measP n m k ℓ t) ++ᶜ (Xs n m k ℓ t).qf) ⟶
+    ctx ([] ++ᶜ post_secure.sim.QFields) ⊗ ctx (Xs n m k ℓ t).qf :=
+  (λ_ _).inv ≫ (ctx ([] ++ᶜ post_secure.sim.QFields) ◁ ((join [] (Xs n m k ℓ t).qf).inv ≫ (λ_ _).hom))
+
 /-- **Bob measures on the fused system**, something being there to measure: the measuring code, then in each branch
 the fields with `measured` set and the outcome answered. -/
 theorem meas_stepX (vv vb va pr tk kf) (θ' : BB84.Bits n) :
@@ -595,19 +626,18 @@ theorem meas_stepX (vv vb va pr tk kf) (θ' : BB84.Bits n) :
       ((SIq n m k ℓ t).iface.In (measP n m k ℓ t) ◁
         writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsOf n m k ℓ t vv vb va (pr, tk, true, false, ()) kf)) ≫
       (Xs n m k ℓ t).right.res.step (measP n m k ℓ t) =
-    ((writeAll [] [] [RegTy.of (BB84.Bits n)] (θ', ()) ▷ ctx (Xs n m k ℓ t).qf) ≫
-      (assocJoin (regs ((SIq n m k ℓ t).Q (measP n m k ℓ t))) ((SIq n m k ℓ t).QIn (measP n m k ℓ t))
-        (Xs n m k ℓ t).qf).hom) ≫
-      ((measC n m k ℓ t).toProg fun y => .ret ((join [] (Xs n m k ℓ t).qf).inv ≫ (λ_ _).hom ≫
-        writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsOf n m k ℓ t vv vb va (pr, tk, true, true, ()) kf) ≫
-        (λ_ _).inv ≫ ((writeAll [] [] [RegTy.of (Option (BB84.Bits n))] (some y, ())) ▷ _))).eval := by
+    Pre n m k ℓ t θ' ≫ ((measC n m k ℓ t).toProg fun y => .ret (((join [] (Xs n m k ℓ t).qf).inv ≫ (λ_ _).hom ≫
+        writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsOf n m k ℓ t vv vb va (pr, tk, true, true, ()) kf)) ≫
+        (λ_ (Xs n m k ℓ t).right.res.State).inv ≫
+        ((writeAll [] [] [RegTy.of (Option (BB84.Bits n))] (some y, ())) ▷ (Xs n m k ℓ t).right.res.State))).eval := by
   have h := WRes.stepIs_right _ _ (Xs_stepIs n m k ℓ t) (measP n m k ℓ t)
     (xsOf n m k ℓ t vv vb va (pr, tk, true, false, ()) kf)
   rw [h, show (pcXs n m k ℓ t).right (measP n m k ℓ t) (xsOf n m k ℓ t vv vb va (pr, tk, true, false, ()) kf) = _
     from meas_code vv vb va pr tk kf]
   rw [QCode.toProg_bind, Category.assoc]
   refine congrArg (fun z => _ ≫ _ ≫ z) (eval_toProg_congr _ fun y => ?_)
-  rw [← finishH_known, Iso.inv_hom_id_assoc]
+  simp only [Category.assoc]
+  exact (Iso.eq_inv_comp _).mpr (finishH_known _ _ _ _ _)
 
 theorem startB_stepF (v : Vals (post_secure.sim.Fields n m k ℓ t)) (vv vb va vq kf) :
     Known (Fs n m k ℓ t).res (writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts
