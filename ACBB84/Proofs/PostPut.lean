@@ -9,6 +9,57 @@ import ACBB84.Proofs.PostSem
 
 open ACLang ACQuantum CategoryTheory MonoidalCategory AC
 
+universe v u
+
+namespace ACLang
+
+variable {C : Type u} [Category.{v} C] [MonoidalCategory C] [SymmetricCategory C] [Model C] [Classical C]
+variable {I J : QIface C}
+
+/-- A stacked port's end, the fields split and joined back. -/
+theorem finishH_gJoin (QOut : List C) (As : List (RegTy C)) (Y : HConv I J) (X : WRes I) (a : Vals As)
+    (u : Vals (Y.Ts ++ X.Ts)) :
+    QCode.finishH QOut (Y.qf ++ᶜ X.qf) (Y.Ts ++ X.Ts) As a u =
+      (backMap QOut ((fun _ => 𝟙 _ : Vals (Y.Ts ++ X.Ts) → (ctx (Y.qf ++ᶜ X.qf) ⟶ ctx (Y.qf ++ᶜ X.qf))) u) ≫
+        leafFinW QOut As Y X a (Vals.split Y.Ts X.Ts u).1 (Vals.split Y.Ts X.Ts u).2) ≫
+        (ctx (regs As ++ᶜ QOut) ◁ gJoin Y.Ts Y.qf X.Ts X.qf) := by
+  rw [← finishH_leafMapW QOut As (Y.Ts ++ X.Ts) (Y.qf ++ᶜ X.qf) Y X (Vals.split Y.Ts X.Ts) (fun _ => 𝟙 _) a u,
+    finishH_eq]
+  simp only [Category.assoc, ← MonoidalCategory.whiskerLeft_comp, leafMapW, writeAll_readE_assoc]
+  rw [← gJoin_written Y.Ts Y.qf X.Ts X.qf u]
+  simp only [Category.assoc]
+
+/-- **A stacked port, from the fields written**: the converter's handler run against the system from its fields
+written, then the fields joined. -/
+theorem eval_stackHandle_run (X : WRes I) (pc : PortCode I X.Ts X.qf) (hX : X.StepIs pc) (Y : HConv I J)
+    (j : J.Port) (q : Vals (J.Q j)) (v : Vals Y.Ts) (w : Vals X.Ts) :
+    ((stackHandle X pc Y j q (Vals.append _ _ v w)).toProg fun r =>
+        .ret (QCode.finishH (J.QOut j) (Y.qf ++ᶜ X.qf) (Y.Ts ++ X.Ts) (J.A j) r.1 r.2)).eval =
+      eqToHom (congrArg ctx (capp_assoc (J.QIn j) Y.qf X.qf).symm) ≫ (join (J.QIn j ++ᶜ Y.qf) X.qf).inv ≫
+        ((ctx (J.QIn j ++ᶜ Y.qf) ◁ writeAll [] X.qf X.Ts w) ≫
+          run X.res ((Y.handle j q v).toProg fun r => .ret (QCode.finishH (J.QOut j) Y.qf Y.Ts (J.A j) r.1 r.2))) ≫
+        (α_ _ _ _).hom ≫ (_ ◁ gJoin Y.Ts Y.qf X.Ts X.qf) := by
+  refine (eval_toProg_congr _ fun (r : Vals (J.A j) × Vals (Y.Ts ++ X.Ts)) =>
+    finishH_gJoin (J.QOut j) (J.A j) Y X r.1 r.2).trans ?_
+  have h := eval_toProg_comp (stackHandle X pc Y j q (Vals.append _ _ v w))
+    (fun r => .ret (backMap (J.QOut j) ((fun _ => 𝟙 _ : Vals (Y.Ts ++ X.Ts) → (ctx (Y.qf ++ᶜ X.qf) ⟶
+      ctx (Y.qf ++ᶜ X.qf))) r.2) ≫ leafFinW (J.QOut j) (J.A j) Y X r.1 (Vals.split Y.Ts X.Ts r.2).1
+        (Vals.split Y.Ts X.Ts r.2).2)) (ctx (regs (J.A j) ++ᶜ J.QOut j) ◁ gJoin Y.Ts Y.qf X.Ts X.qf)
+  simp only [AC.Prog.eval_ret] at h
+  rw [← h, stack_ports X pc Y j q (Vals.append _ _ v w)]
+  simp only [Vals.split_append, backMap_id, Category.id_comp, leafFinRW, Category.assoc]
+  have h2 := eval_toProg_comp ((Y.handle j q v).interpW X.Ts X.qf pc w)
+    (fun r => .ret ((join (J.QOut j ++ᶜ Y.qf) X.qf).inv ≫
+      (QCode.finishH (J.QOut j) Y.qf Y.Ts (J.A j) r.1.1 r.1.2 ▷ ctx X.qf) ≫
+        ((ctx (regs (J.A j) ++ᶜ J.QOut j) ⊗ ctx (regs Y.Ts ++ᶜ Y.qf)) ◁ writeAll [] X.qf X.Ts r.2)))
+    (α_ (ctx (regs (J.A j) ++ᶜ J.QOut j)) (ctx (regs Y.Ts ++ᶜ Y.qf)) (ctx (regs X.Ts ++ᶜ X.qf))).hom
+  simp only [AC.Prog.eval_ret, Category.assoc] at h2
+  rw [← h2, reassoc_of% (run_toProg_interpW X pc hX (Y.handle j q v)
+    (fun r => QCode.finishH (J.QOut j) Y.qf Y.Ts (J.A j) r.1 r.2) w), Iso.inv_hom_id_assoc]
+  simp only [Category.assoc]
+
+end ACLang
+
 namespace ACBB84
 
 variable {n m k ℓ t : ℕ}
