@@ -300,7 +300,9 @@ noncomputable def simAct : (j : (IE n m k ℓ t).Port) → Vals ((IE n m k ℓ t
     | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
       QCode.askQ [] [] [BB84.Qubits n] (Sum.inr (Sum.inr (Sum.inl QMEAS.E.Tag.Take))) [] [RegTy.of Bool] PUnit.unit (Iso.refl _) (Iso.refl _) fun r =>
         QCode.done ((r.1, PUnit.unit), x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ())
-  | .inl .Put => fun q v => post_secure.sim.handle__part_qm_E_Put n m k ℓ t q v
+  | .inl .Put => fun _ v =>
+      QCode.askQ [BB84.Qubits n] [] [] (Sum.inr (Sum.inr (Sum.inl QMEAS.E.Tag.Put))) [] [] PUnit.unit (Iso.refl _)
+        (Iso.refl _) fun _ => QCode.done (PUnit.unit, v)
   | .inl .Pass => fun _ v => match v with
     | (x, θ, π, pa, au, θ', y, aliceSent, measured, baDone, answered, abDone, judged, toAlice, toBob, ()) =>
       QCode.askQ [] [] [] (Sum.inr (Sum.inr (Sum.inl QMEAS.E.Tag.Pass))) [] [] PUnit.unit (Iso.refl _) (Iso.refl _) fun _ =>
