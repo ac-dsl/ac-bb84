@@ -259,3 +259,22 @@ Next:
      `answered`; the catch-up sets `answered` only if `baDone` and `judged` only if `abDone`. So the simulation is a
      `HomOn` (or a Hom from the fused system restricted to its reachable states).
 3. Assemble the `Resource.Hom` `Fs → RUNe` (`hom_of_written` with `k := kC`).
+
+## S1, honest ports: design as built (2026-11-20, `Proofs/PostKnown.lean`)
+
+Kept the fused route (`Fs`, `Cm`, `EveWritten`): `hom_of_written` absorbs pinches, which an unfused (program-level,
+`Resource.Hom.ofProg`) route would not (hybrid steps pinch only their footprint).
+- **Known steps on fused systems without unfolding fused code.** A fused step from written fields is the simulated
+  system's step from the split fields, then a left inverse of the split (`WRes.step_of_hom`, `gJoin`,
+  `gJoin_written`). So `Known` (answer and fields after, from fields written) lifts through pairs, relabellings,
+  `parW` and the converter-beside fusion (`Known.par_inl/inr`, `restrict`, `parW_inl/inr`, `besideRW_inl`), each
+  layer a one-liner; single-resource steps are one unfolding each (`prep_stepQ`, `sendA/B_step`, `measNone_step`,
+  KEY's `startA/B_step`, `getA/B_step`). Measured: 2–9k per lemma.
+- **Bob's measurement**: on `Xs` its code is a fixed measuring code `measC`, then the fields with `measured` set
+  (`meas_code`, syntactic); run against a resource, a question whose step branches over code is that code, then the
+  rest (`run_askQ_branch`).
+- **Next**: the catch-up's semantics as a pure Lean function `CU` (a result: fields after, or one branch over Bob's
+  outcome), proved once against `Xs` (cases on the four guards and on QMEAS's `ready`/`measured`); then each honest
+  port is a Lean identity about `CU` (`F ∪ {g}` versus `F`, then `{g}`), with the invariant
+  `judged → abDone → answered → baDone → measured` only where Bob's measurement meets his verdict. Then the HomOn
+  wrapper (normaliser: the invariant forced on the simulator's fields), `qm.Put`, assembly.
