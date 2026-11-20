@@ -220,3 +220,32 @@ equations with any map of states, measurements included (`hom_of_written`). Both
 Next: the eager ideal run (the real protocol with a shared uniform key released as KEY releases it; a proof-only
 protocol in the DSL, fused the same way), then the catch-up simulation from the fused ideal world, one port first
 (`ba.Deliver`), measured.
+
+## Gate P1 passed (2026-11-20): the catch-up, port by port
+
+`Proofs/PostCatch.lean`. The eager ideal run is the fused ideal system `Fs` with the simulator's catch-up `Cm` done
+after each step. `Cm` reads the fields and runs the simulator's look and catch-up (`lookCatch`), its questions answered
+by KEY and the copies (`ccF`, `kC`). At an adversary port the eager step is the simulator's **action** alone
+(`simAct`: what follows its catch-up; `simE`, `Fs'`): the run has already caught up, so no idempotence of `Cm` is
+needed there.
+- Port fact (`EveWritten`): from the fields written, `Fs`'s step is `Cm`'s, then `Fs'`'s. The handler is its catch-up
+  bound to its action (`lookCatch_bind`; the generated handler unfolded once, by name). The port codes then agree after
+  `interpW_bind`, `rename_bind`, `split_append`; only identity casts between unit contexts differ.
+- Measured: `ba.Deliver` 30.1k (budget 60k); all eight ports whose question and quantum input are empty 28–31k each,
+  one tactic (`eve_written`).
+- Pitfalls: `(simY ..).Ts` is `sim.Fields` only by unfolding `simY`, and `rw`/`simp` check motives reducibly, so a
+  value of one type passed where the other is expected blocks every rewrite near it (`change … at u`, `dsimp only
+  [simY]`). `Fs'` must reuse `Fs`'s fields and initial state syntactically (`WRes.ofCode Fs.Ts Fs.qf Fs.init …`):
+  comparing `besideRW … simE` with `besideRW … simY` by unification unfolds the handlers. Casts under binders: `erw`
+  pointwise through `eval_toProg_congr` (`comp_eval_congr`); `simp` cannot see that the contexts agree.
+
+Next:
+1. `qm.Put`. Its catch-up carries the qubits in (`askQ [] [Qubits n] []`), so `catchK` needs a trailing context, and
+   a frame lemma is needed: the fused catch-up with a context riding behind is the catch-up beside it.
+2. The honest ports (KEY's). This is where eager and lazy really differ. A catch-up before an honest step must be
+   invisible once the run catches up after it: catching up on `F` then on `G` equals catching up on `F ∪ G`, with
+   KEY's step between. Prepared: KEY's look as a known step (`look_step`, `look_stepP`), and the catch-up as code on
+   the copies alone (`catchC`, `catchK_eq`), a bystander to KEY (`run_par_embedR`, `known_beside` in ac-helpers).
+   Needed: the copies' moves commute with each other where the order differs (e.g. Alice's `Prepare` with Bob's
+   `Measure`), and probably an invariant on reachable states (`HomOn`).
+3. Assemble the `Resource.Hom` `Fs → RUNe` (`hom_of_written` with `k := kC`).
