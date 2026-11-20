@@ -419,6 +419,22 @@ abbrev getB (v : Vals (KEY.Fields ℓ)) : Vals (KEY.Fields ℓ) :=
 abbrev keyOut (key : BB84.Bits ℓ) (s : Bool) (f : Option Bool) : Option (BB84.Bits ℓ) :=
   if s then (if f = some true then some key else none) else none
 
+theorem look_stepQK (v : Vals (KEY.Fields ℓ)) :
+    Known (XK ℓ).res (writeAll [] (KEY.QFields ℓ) (KEY.Fields ℓ) v) (.inr .Look) (writeAll [] [] [] PUnit.unit)
+      (writeAll [] (KEY.QFields ℓ) (KEY.Fields ℓ) (lookOut ℓ v).2)
+      (writeAll [] [] [RegTy.of (Bool × Bool × Bool × Bool)] (lookOut ℓ v).1) := by
+  have h := HRes.stepIs (KEY.hres ℓ) (.inr .Look) v
+  unfold Known
+  change _ ≫ (((KEY.O ℓ).iface.In (.inr .Look)) ◁ writeAll [] (KEY.QFields ℓ) (KEY.Fields ℓ) v) ≫
+    (XK ℓ).res.step (.inr .Look) = _
+  rw [h, reassoc_of% writeAll_whiskerRight_assocJoin]
+  obtain ⟨key, sA, sB, fA, fB, nSA, nGA, nSB, nGB, ⟨⟩⟩ := v
+  simp only [HRes.pc, fullCode, wholeCode, KEY.hres, toProg_readC]
+  rw [writeAll_eval_readAll, KEY.handle_E_Look_eq]
+  simp only [QCode.place, QCode.extend, QCode.bind, QCode.toProg, eval_precomp, ownV, readV, mergeV,
+    AC.Prog.eval_ret, Iso.symm_hom, Iso.hom_inv_id_assoc]
+  exact finishH_known _ _ _ _ _
+
 theorem startA_step (v : Vals (KEY.Fields ℓ)) :
     Known (XK ℓ).res (writeAll [] (KEY.QFields ℓ) (KEY.Fields ℓ) v) (.inl (.inl .Start)) (writeAll [] [] [] PUnit.unit)
       (writeAll [] (KEY.QFields ℓ) (KEY.Fields ℓ) (startA ℓ v)) (writeAll [] [] [] PUnit.unit) := by
@@ -512,6 +528,16 @@ theorem prep_stepX (vv vb va vq kf) (xθ : BB84.Bits n × BB84.Bits n) :
   refine Known.parW_inr _ _ _ _ _ (HK n m k ℓ t) rfl _ ?_
   refine Known.parW_inl _ _ _ _ _ (HF1 n m k ℓ t) rfl _ ?_
   exact prep_stepQ n vq xθ
+
+theorem look_stepX (vv vb va vq kf) :
+    Known (Xs n m k ℓ t).right.res (writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsOf n m k ℓ t vv vb va vq kf))
+      (.inl .Look) (writeAll [] [] [] PUnit.unit)
+      (writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsOf n m k ℓ t vv vb va vq (lookOut ℓ kf).2))
+      (writeAll [] [] [RegTy.of (Bool × Bool × Bool × Bool)] (lookOut ℓ kf).1) := by
+  change Known ((PK n m k ℓ t).res.restrict (ρs n m k ℓ t).toRelabel) _ (.inr (.inl .Look)) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.parW_inl _ _ _ _ _ (HK n m k ℓ t) rfl _ ?_
+  exact look_stepQK ℓ kf
 
 theorem measNone_stepX (vv vb va vq kf) (θ' : BB84.Bits n) (hv : (!vq.2.2.1 || vq.2.2.2.1) = true) :
     Known (Xs n m k ℓ t).right.res (writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsOf n m k ℓ t vv vb va vq kf))

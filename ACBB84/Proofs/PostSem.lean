@@ -277,4 +277,76 @@ theorem sem_catch (sA gA sB gB : Bool) (v : SF n m k ℓ t) (vv vb va vq kf) {B 
           obtain ⟨vv, vb, va, vq⟩ := c
           exact sem_blkGB gB v vv vb va vq kf κ]]]
 
+/-! ### The catch-up map, on the fused system -/
+
+theorem gJoin_append (Ts' : List (RegTy QSys)) (qf' : List QSys) (Ts : List (RegTy QSys)) (qf : List QSys)
+    (v₁ : Vals Ts') (v₂ : Vals Ts) :
+    ((join qf' qf).inv ≫ (writeAll [] qf' Ts' v₁ ▷ ctx qf) ≫ (_ ◁ writeAll [] qf Ts v₂)) ≫ gJoin Ts' qf' Ts qf =
+      writeAll [] (qf' ++ᶜ qf) (Ts' ++ Ts) (Vals.append _ _ v₁ v₂) := by
+  have := gJoin_written Ts' qf' Ts qf (Vals.append _ _ v₁ v₂)
+  rw [Vals.split_append, Category.id_comp, MonoidalCategory.tensorHom_def] at this
+  exact this
+
+theorem gJoin_append' (Ts' : List (RegTy QSys)) (qf' : List QSys) (Ts : List (RegTy QSys)) (qf : List QSys)
+    (v₁ : Vals Ts') (v₂ : Vals Ts) :
+    ((join ([] ++ᶜ qf') qf).inv ≫ (writeAll [] qf' Ts' v₁ ▷ ctx qf) ≫ (_ ◁ writeAll [] qf Ts v₂)) ≫
+      gJoin Ts' qf' Ts qf = writeAll [] (qf' ++ᶜ qf) (Ts' ++ Ts) (Vals.append _ _ v₁ v₂) :=
+  gJoin_append Ts' qf' Ts qf v₁ v₂
+
+
+/-- The look and catch-up, renamed: the look asked at KEY, then the catch-up renamed. -/
+theorem lookCatch_rename (v : SF n m k ℓ t) :
+    (lookCatch n m k ℓ t v).rename (σSI n m k ℓ t) =
+      QCode.askQ [] [] [] ((σSI n m k ℓ t).f (Sum.inl KEY.E.Tag.Look)) [] [RegTy.of (Bool × Bool × Bool × Bool)]
+        PUnit.unit ((eqToIso ((σSI n m k ℓ t).hIn (Sum.inl KEY.E.Tag.Look))).symm ≪≫
+          Iso.refl ((SIc n m k ℓ t).In (Sum.inl KEY.E.Tag.Look)))
+        ((eqToIso ((σSI n m k ℓ t).hOut (Sum.inl KEY.E.Tag.Look))).symm ≪≫
+          Iso.refl ((SIc n m k ℓ t).Out (Sum.inl KEY.E.Tag.Look))) fun a =>
+        (catchK n m k ℓ t a.1.1 a.1.2.1 a.1.2.2.1 a.1.2.2.2 v .done).rename (σSI n m k ℓ t) := by
+  unfold lookCatch
+  rfl
+
+/-- **The fused catch-up, run on**: the simulator's code interpreted by KEY and the copies from their fields written, the
+fields joined, is the code run against them, the simulator's fields written beside. -/
+theorem eval_interpW_run (c : QCode (SIq n m k ℓ t).iface Γs Γs (SF n m k ℓ t)) (xs : Vals (Xs n m k ℓ t).Ts) :
+    (((c.interpW (Xs n m k ℓ t).right.Ts (Xs n m k ℓ t).right.qf (pcXs n m k ℓ t).right xs).bind fun r =>
+      .done (Vals.append (post_secure.sim.Fields n m k ℓ t) (Xs n m k ℓ t).Ts r.1 r.2)).toProg
+        fun u' => .ret (writeAll [] (post_secure.sim.QFields ++ᶜ (Xs n m k ℓ t).qf)
+          (post_secure.sim.Fields n m k ℓ t ++ (Xs n m k ℓ t).Ts) u')).eval =
+      (join Γs (Xs n m k ℓ t).qf).inv ≫ ((ctx Γs ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts xs) ≫
+        run (Xs n m k ℓ t).right.res (c.toProg fun v' =>
+          .ret (writeAll [] post_secure.sim.QFields (post_secure.sim.Fields n m k ℓ t) v'))) ≫
+        gJoin (post_secure.sim.Fields n m k ℓ t) post_secure.sim.QFields (Xs n m k ℓ t).Ts (Xs n m k ℓ t).qf := by
+  rw [run_toProg_interpW (Xs n m k ℓ t).right (pcXs n m k ℓ t).right (WRes.stepIs_right _ _ (Xs_stepIs n m k ℓ t))]
+  simp only [Category.assoc, Iso.inv_hom_id_assoc]
+  rw [eval_toProg_comp, QCode.toProg_bind]
+  simp only [QCode.toProg, AC.Prog.eval_ret, Category.assoc]
+  refine eval_toProg_congr _ fun a => ?_
+  have h := gJoin_append' (post_secure.sim.Fields n m k ℓ t) post_secure.sim.QFields (Xs n m k ℓ t).Ts
+    (Xs n m k ℓ t).qf a.1 a.2
+  simp only [Category.assoc] at h
+  exact h.symm
+
+/-- **The catch-up map, from the fields written**: KEY's flags shown and cleared, then the catch-up's effect, the
+simulator's fields written back beside. -/
+theorem kC_sem (v : SF n m k ℓ t) (vv vb va vq kf) :
+    kC n m k ℓ t (Vals.append _ _ v (xsOf n m k ℓ t vv vb va vq kf)) =
+      (join Γs (Xs n m k ℓ t).qf).inv ≫
+        Interp (lookOut ℓ kf).2 (CU n m k ℓ t (lookOut ℓ kf).1.1.1 (lookOut ℓ kf).1.1.2.1 (lookOut ℓ kf).1.1.2.2.1
+          (lookOut ℓ kf).1.1.2.2.2 v (vv, vb, va, vq))
+          (fun v' => .ret (writeAll [] post_secure.sim.QFields (post_secure.sim.Fields n m k ℓ t) v')) ≫
+        gJoin (post_secure.sim.Fields n m k ℓ t) post_secure.sim.QFields (Xs n m k ℓ t).Ts (Xs n m k ℓ t).qf := by
+  show (((((lookCatch n m k ℓ t v).rename (σSI n m k ℓ t)).interpW (Xs n m k ℓ t).right.Ts (Xs n m k ℓ t).right.qf
+    (pcXs n m k ℓ t).right (xsOf n m k ℓ t vv vb va vq kf)).bind fun r =>
+      .done (Vals.append (post_secure.sim.Fields n m k ℓ t) (Xs n m k ℓ t).Ts r.1 r.2)).toProg
+        fun u' => .ret (writeAll [] (post_secure.sim.QFields ++ᶜ (Xs n m k ℓ t).qf)
+          (post_secure.sim.Fields n m k ℓ t ++ (Xs n m k ℓ t).Ts) u')).eval = _
+  rw [eval_interpW_run]
+  refine congrArg (fun z => _ ≫ z ≫ _) ?_
+  obtain ⟨key, sA', sB', fA, fB, nSA, nGA, nSB, nGB, ⟨⟩⟩ := kf
+  rw [lookCatch_rename]
+  refine (run_askQ_of_known _ _ _ _ _ _ _ _ _ _ _ _ (by rename_cast) (by rename_cast)
+    (look_stepX vv vb va vq _)).trans ?_
+  exact sem_catch nSA nGA nSB nGB v vv vb va vq _ _
+
 end ACBB84
