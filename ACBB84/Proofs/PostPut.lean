@@ -58,6 +58,25 @@ theorem eval_stackHandle_run (X : WRes I) (pc : PortCode I X.Ts X.qf) (hX : X.St
     (fun r => QCode.finishH (J.QOut j) Y.qf Y.Ts (J.A j) r.1 r.2) w), Iso.inv_hom_id_assoc]
   simp only [Category.assoc]
 
+/-- One value `A` in front of a context `L`: regrouped, moved behind and braided back, a map from `L` is the same map
+beside `A`. -/
+theorem frame_one (A : C) (L : List C) {Z : C} (G : 𝟙_ C ⊗ ctx L ⟶ Z) :
+    ((assocJoin (regs []) [A] ([] ++ᶜ L)).hom ≫ eqToHom (congrArg ctx (capp_assoc [A] [] L).symm) ≫
+      (join ([A] ++ᶜ []) L).inv) ≫ ((β_ (ctx [A]) (ctx L)).hom ≫ ((λ_ (ctx L)).inv ▷ ctx [A])) ≫
+        (G ▷ ctx [A]) ≫ (β_ Z (ctx [A])).hom =
+      ctx (regs [] ++ᶜ [A]) ◁ ((join [] L).inv ≫ G) := by
+  rw [BraidedCategory.braiding_naturality_left]
+  simp only [Category.assoc]
+  rw [BraidedCategory.braiding_naturality_left_assoc, SymmetricCategory.symmetry_assoc,
+    MonoidalCategory.whiskerLeft_comp]
+  simp only [← Category.assoc]
+  congr 1
+  simp only [assocJoin, join, appendIso, Iso.symm_hom, Iso.symm_inv, Iso.trans_hom, whiskerRightIso_hom,
+    MonoidalCategory.whiskerLeftIso_hom, Iso.trans_inv, eqToHom_refl, Category.id_comp, Category.assoc]
+  simp only [MonoidalCategory.whiskerLeftIso_inv, Iso.symm_inv]
+  dsimp only [ctx, regs, capp]
+  monoidal
+
 end ACLang
 
 namespace ACBB84
@@ -140,21 +159,80 @@ theorem Br_frame (Θ : List QSys) (θ' : BB84.Bits n) {Z Z' : QSys}
   rw [eval_toProg_congr _ e, ← h2, ← Category.assoc (join _ _).hom, eval_extend]
   simp only [Fr, comp_whiskerRight, Category.assoc]
 
+/-- Bob's measurement, then a map: the map in each branch. -/
+theorem Br_comp (Θ : List QSys) (θ' : BB84.Bits n) {Z Z' : QSys}
+    (K : BB84.Bits n → (ctx ([] ++ᶜ Θ) ⊗ ctx (Xs n m k ℓ t).qf ⟶ Z)) (N : Z ⟶ Z') :
+    Br n m k ℓ t Θ θ' K ≫ N = Br n m k ℓ t Θ θ' fun y => K y ≫ N := by
+  unfold Br
+  simp only [Category.assoc]
+  rw [eval_toProg_comp]
+  simp only [AC.Prog.eval_ret, Category.assoc]
+
 /-- **A result run on with `Θ` behind is the result run on with nothing behind, beside `Θ`**, when its leaves are. -/
-theorem Interp_frame (Θ : List QSys) (kf : Vals (KEY.Fields ℓ)) {B B' : QSys}
+theorem Interp_frame (Θ : List QSys) (kf : Vals (KEY.Fields ℓ)) {B B' Z : QSys}
     (κ' : SF n m k ℓ t → Prog (SIq n m k ℓ t).iface (ctx ([] ++ᶜ Θ)) B')
     (κ : SF n m k ℓ t → Prog (SIq n m k ℓ t).iface (ctx Γs) B)
-    (M : (B ⊗ (Xs n m k ℓ t).right.res.State) ⊗ ctx Θ ⟶ B' ⊗ (Xs n m k ℓ t).right.res.State)
+    (N : B' ⊗ (Xs n m k ℓ t).right.res.State ⟶ Z) (M : (B ⊗ (Xs n m k ℓ t).right.res.State) ⊗ ctx Θ ⟶ Z)
     (H : ∀ v c, (ctx ([] ++ᶜ Θ) ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsC n m k ℓ t c kf)) ≫
-        run (Xs n m k ℓ t).right.res (κ' v) =
+        run (Xs n m k ℓ t).right.res (κ' v) ≫ N =
       Fr n m k ℓ t Θ ≫ (((ctx Γs ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsC n m k ℓ t c kf)) ≫
         run (Xs n m k ℓ t).right.res (κ v)) ▷ ctx Θ) ≫ M) :
-    ∀ r : CRes n m k ℓ t, Interp Θ kf r κ' =
+    ∀ r : CRes n m k ℓ t, Interp Θ kf r κ' ≫ N =
       Fr n m k ℓ t Θ ≫ (Interp post_secure.sim.QFields kf r κ ▷ ctx Θ) ≫ M
-  | .det v c => H v c
+  | .det v c => (Category.assoc _ _ _).trans (H v c)
   | .br θ' f => by
     simp only [Interp]
-    rw [Br_congr Θ θ' fun y => Interp_frame Θ kf κ' κ M H (f y)]
+    rw [Br_comp, Br_congr Θ θ' fun y => Interp_frame Θ kf κ' κ N M H (f y)]
     exact Br_frame Θ θ' _ M
+
+/-- `Fs`'s step at Put from written fields: the simulator's handler run against the copies. -/
+theorem putF_step (v : Vals (simY n m k ℓ t).Ts) (xs : Vals (Xs n m k ℓ t).Ts) :
+    (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ◁
+      writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts (Vals.append (simY n m k ℓ t).Ts (Xs n m k ℓ t).Ts v xs)) ≫
+      (Fs n m k ℓ t).res.step (Sum.inr (.inl .Put)) =
+    (assocJoin (regs []) [BB84.Qubits n] (Fs n m k ℓ t).qf).hom ≫
+      eqToHom (congrArg ctx (capp_assoc [BB84.Qubits n] (simY n m k ℓ t).qf (Xs n m k ℓ t).qf).symm) ≫
+      (join ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) (Xs n m k ℓ t).qf).inv ≫
+        ((ctx ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts xs) ≫
+          run (Xs n m k ℓ t).right.res (((simY n m k ℓ t).handle (.inl .Put) ⟨⟩ v).toProg fun r =>
+            .ret (QCode.finishH [] (simY n m k ℓ t).qf (simY n m k ℓ t).Ts [] r.1 r.2))) ≫
+        (α_ _ _ _).hom ≫ (_ ◁ gJoin (simY n m k ℓ t).Ts (simY n m k ℓ t).qf (Xs n m k ℓ t).Ts (Xs n m k ℓ t).qf) := by
+  have h1 : (Fs n m k ℓ t).StepIs (besideRPC (Xs n m k ℓ t) (pcXs n m k ℓ t) (simY n m k ℓ t)) :=
+    WRes.ofCode_stepIs _ _ _ _
+  rw [h1 (Sum.inr (.inl .Put))]
+  exact congrArg (_ ≫ ·) (eval_stackHandle_run (Xs n m k ℓ t).right (pcXs n m k ℓ t).right
+    (WRes.stepIs_right _ _ (Xs_stepIs n m k ℓ t)) (simY n m k ℓ t) (.inl .Put) ⟨⟩ v xs)
+theorem putF'_step (v : Vals (simY n m k ℓ t).Ts) (xs : Vals (Xs n m k ℓ t).Ts) :
+    (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ◁
+      writeAll [] (Fs n m k ℓ t).qf (Fs n m k ℓ t).Ts (Vals.append (simY n m k ℓ t).Ts (Xs n m k ℓ t).Ts v xs)) ≫
+      (Fs' n m k ℓ t).res.step (Sum.inr (.inl .Put)) =
+    (assocJoin (regs []) [BB84.Qubits n] (Fs n m k ℓ t).qf).hom ≫
+      eqToHom (congrArg ctx (capp_assoc [BB84.Qubits n] (simY n m k ℓ t).qf (Xs n m k ℓ t).qf).symm) ≫
+      (join ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) (Xs n m k ℓ t).qf).inv ≫
+        ((ctx ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts xs) ≫
+          run (Xs n m k ℓ t).right.res (((simE n m k ℓ t).handle (.inl .Put) ⟨⟩ v).toProg fun r =>
+            .ret (QCode.finishH [] (simY n m k ℓ t).qf (simY n m k ℓ t).Ts [] r.1 r.2))) ≫
+        (α_ _ _ _).hom ≫ (_ ◁ gJoin (simY n m k ℓ t).Ts (simY n m k ℓ t).qf (Xs n m k ℓ t).Ts (Xs n m k ℓ t).qf) := by
+  have h1 : (Fs' n m k ℓ t).StepIs (besideRPC (Xs n m k ℓ t) (pcXs n m k ℓ t) (simE n m k ℓ t)) :=
+    WRes.ofCode_stepIs _ _ _ _
+  rw [h1 (Sum.inr (.inl .Put))]
+  exact congrArg (_ ≫ ·) (eval_stackHandle_run (Xs n m k ℓ t).right (pcXs n m k ℓ t).right
+    (WRes.stepIs_right _ _ (Xs_stepIs n m k ℓ t)) (simE n m k ℓ t) (.inl .Put) ⟨⟩ v xs)
+
+variable (n m k ℓ t) in
+/-- The question's context and the fused quantum fields, regrouped for the stacked port. -/
+noncomputable abbrev Pq : ((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ⊗ ctx ([] ++ᶜ (Fs n m k ℓ t).qf) ⟶
+    ctx ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) ⊗ ctx (Xs n m k ℓ t).qf :=
+  (assocJoin (regs []) [BB84.Qubits n] (Fs n m k ℓ t).qf).hom ≫
+    eqToHom (congrArg ctx (capp_assoc [BB84.Qubits n] (simY n m k ℓ t).qf (Xs n m k ℓ t).qf).symm) ≫
+    (join ([BB84.Qubits n] ++ᶜ (simY n m k ℓ t).qf) (Xs n m k ℓ t).qf).inv
+
+/-- **The frame against the qubits beside**: regrouped, framed and braided, a map from the copies' fields is the
+same map beside the qubits. -/
+theorem put_KI {Z : QSys} (G : ctx Γs ⊗ ctx (Xs n m k ℓ t).qf ⟶ Z) :
+    Pq n m k ℓ t ≫ Fr n m k ℓ t [BB84.Qubits n] ≫ (G ▷ ctx [BB84.Qubits n]) ≫ (β_ Z (ctx [BB84.Qubits n])).hom =
+      (((KEY.H ℓ).sum (IE n m k ℓ t)).iface.In (Sum.inr (.inl .Put)) ◁ ((join Γs (Xs n m k ℓ t).qf).inv ≫ G)) :=
+  frame_one (BB84.Qubits n) (Xs n m k ℓ t).qf G
+
 
 end ACBB84
