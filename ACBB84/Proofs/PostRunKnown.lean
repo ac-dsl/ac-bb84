@@ -236,5 +236,69 @@ theorem faStep_Get (y : Vals (aliceY n m k ℓ t).Ts) (xs : Vals (Xa n m k ℓ t
     (WRes.stepIs_left _ _ (Xa_stepIs n m k ℓ t)) (aliceY n m k ℓ t) .Get ⟨⟩ y xs)
 
 
+set_option maxRecDepth 20000 in
+/-- **Alice's step on her fused layer, from a known run of her handler.** -/
+theorem fa_known_Start (y y' : Vals (aliceY n m k ℓ t).Ts) (xs xs' : Vals (Xa n m k ℓ t).Ts)
+    (a : Vals ((KEY.A ℓ).A .Start))
+    (hrun : (ctx ([] ++ᶜ (aliceY n m k ℓ t).qf) ◁ writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts xs) ≫
+        run (Xa n m k ℓ t).left.res (((aliceY n m k ℓ t).handle .Start ⟨⟩ y).toProg fun r =>
+          .ret (QCode.finishH [] (aliceY n m k ℓ t).qf (aliceY n m k ℓ t).Ts ((KEY.A ℓ).A .Start) r.1 r.2)) =
+      (ctx ([] ++ᶜ (aliceY n m k ℓ t).qf) ◁ writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts xs') ≫
+        (QCode.finishH [] (aliceY n m k ℓ t).qf (aliceY n m k ℓ t).Ts ((KEY.A ℓ).A .Start) a y' ▷ _)) :
+    Known (Fa n m k ℓ t).res (writeAll [] (Fa n m k ℓ t).qf (Fa n m k ℓ t).Ts (Vals.append _ _ y xs)) (.inl .Start)
+      (writeAll [] [] [] PUnit.unit) (writeAll [] (Fa n m k ℓ t).qf (Fa n m k ℓ t).Ts (Vals.append _ _ y' xs'))
+      (writeAll [] [] ((KEY.A ℓ).A .Start) a) := by
+  unfold Known
+  rw [faStep_Start, hrun]
+  have e1 : (join ([] ++ᶜ (aliceY n m k ℓ t).qf) (Xa n m k ℓ t).qf).inv ≫
+      (QCode.finishH [] (aliceY n m k ℓ t).qf (aliceY n m k ℓ t).Ts ((KEY.A ℓ).A .Start) a y' ▷ ctx (Xa n m k ℓ t).qf) ≫
+      (_ ◁ writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts xs') ≫ (α_ _ _ _).hom ≫
+      (_ ◁ gJoin (aliceY n m k ℓ t).Ts (aliceY n m k ℓ t).qf (Xa n m k ℓ t).Ts (Xa n m k ℓ t).qf) =
+      eqToHom (congrArg ctx (capp_assoc [] (aliceY n m k ℓ t).qf (Xa n m k ℓ t).left.qf)) ≫
+        QCode.finishH [] ((aliceY n m k ℓ t).qf ++ᶜ (Xa n m k ℓ t).left.qf)
+          ((aliceY n m k ℓ t).Ts ++ (Xa n m k ℓ t).left.Ts) ((KEY.A ℓ).A .Start) a (Vals.append _ _ y' xs') := by
+    rw [finishH_gJoin (X := (Xa n m k ℓ t).left)]
+    beta_reduce
+    rw [backMap_id, Category.id_comp]
+    conv_rhs => rw [← Category.assoc, eqToHom_leafFinW]
+    rfl
+  rw [whisker_exchange]
+  simp only [Category.assoc]
+  rw [e1, eqToHom_trans_assoc, eqToHom_refl, Category.id_comp, writeAll_nil, id_whiskerRight, Category.id_comp,
+    assocJoin_nil_left_hom]
+  exact finishH_known _ _ _ _ _
+
+set_option maxRecDepth 20000 in
+/-- **Alice's step on her fused layer, from a known run of her handler.** -/
+theorem fa_known_Get (y y' : Vals (aliceY n m k ℓ t).Ts) (xs xs' : Vals (Xa n m k ℓ t).Ts)
+    (a : Vals ((KEY.A ℓ).A .Get))
+    (hrun : (ctx ([] ++ᶜ (aliceY n m k ℓ t).qf) ◁ writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts xs) ≫
+        run (Xa n m k ℓ t).left.res (((aliceY n m k ℓ t).handle .Get ⟨⟩ y).toProg fun r =>
+          .ret (QCode.finishH [] (aliceY n m k ℓ t).qf (aliceY n m k ℓ t).Ts ((KEY.A ℓ).A .Get) r.1 r.2)) =
+      (ctx ([] ++ᶜ (aliceY n m k ℓ t).qf) ◁ writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts xs') ≫
+        (QCode.finishH [] (aliceY n m k ℓ t).qf (aliceY n m k ℓ t).Ts ((KEY.A ℓ).A .Get) a y' ▷ _)) :
+    Known (Fa n m k ℓ t).res (writeAll [] (Fa n m k ℓ t).qf (Fa n m k ℓ t).Ts (Vals.append _ _ y xs)) (.inl .Get)
+      (writeAll [] [] [] PUnit.unit) (writeAll [] (Fa n m k ℓ t).qf (Fa n m k ℓ t).Ts (Vals.append _ _ y' xs'))
+      (writeAll [] [] ((KEY.A ℓ).A .Get) a) := by
+  unfold Known
+  rw [faStep_Get, hrun]
+  have e1 : (join ([] ++ᶜ (aliceY n m k ℓ t).qf) (Xa n m k ℓ t).qf).inv ≫
+      (QCode.finishH [] (aliceY n m k ℓ t).qf (aliceY n m k ℓ t).Ts ((KEY.A ℓ).A .Get) a y' ▷ ctx (Xa n m k ℓ t).qf) ≫
+      (_ ◁ writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts xs') ≫ (α_ _ _ _).hom ≫
+      (_ ◁ gJoin (aliceY n m k ℓ t).Ts (aliceY n m k ℓ t).qf (Xa n m k ℓ t).Ts (Xa n m k ℓ t).qf) =
+      eqToHom (congrArg ctx (capp_assoc [] (aliceY n m k ℓ t).qf (Xa n m k ℓ t).left.qf)) ≫
+        QCode.finishH [] ((aliceY n m k ℓ t).qf ++ᶜ (Xa n m k ℓ t).left.qf)
+          ((aliceY n m k ℓ t).Ts ++ (Xa n m k ℓ t).left.Ts) ((KEY.A ℓ).A .Get) a (Vals.append _ _ y' xs') := by
+    rw [finishH_gJoin (X := (Xa n m k ℓ t).left)]
+    beta_reduce
+    rw [backMap_id, Category.id_comp]
+    conv_rhs => rw [← Category.assoc, eqToHom_leafFinW]
+    rfl
+  rw [whisker_exchange]
+  simp only [Category.assoc]
+  rw [e1, eqToHom_trans_assoc, eqToHom_refl, Category.id_comp, writeAll_nil, id_whiskerRight, Category.id_comp,
+    assocJoin_nil_left_hom]
+  exact finishH_known _ _ _ _ _
+
 end ACBB84
 
