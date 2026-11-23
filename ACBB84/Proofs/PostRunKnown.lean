@@ -40,3 +40,164 @@ theorem Known.besideW_inr {A I J : QIface C} (X : WRes (I.sum A)) (pc : PortCode
   exact h'
 
 end ACLang
+
+namespace ACBB84
+
+variable (n m k ℓ t : ℕ)
+
+/-- The copies' fields, from each copy's. -/
+noncomputable abbrev xsF (vv : Vals (AUTHR.Fields Bool)) (vb : Vals (AUTHR.Fields (BobMsg n)))
+    (va : Vals (AUTH.Fields (AliceMsg n m k ℓ t))) (vq : Vals (QMEAS.Fields n)) : Vals (F1 n m k ℓ t).Ts :=
+  Vals.append (F2 n m k ℓ t).Ts (XQ n).Ts
+    (Vals.append (F3 n).Ts (XA n m k ℓ t).Ts (Vals.append XV.Ts (XB n).Ts vv vb) va) vq
+
+variable {n m k ℓ t}
+
+/-- What a channel's receiver gets: the message, once delivered. -/
+abbrev recvV {M : Type} [CanHold QSys (Option M)] [CanHold QSys M] (v : Vals (AUTH.Fields M)) : Option M :=
+  match v with
+  | (st, dl, ()) => if dl then st else none
+
+theorem recvB_step (M : Type) [CanHold QSys (Option M)] [CanHold QSys M] (v : Vals (AUTH.Fields M)) :
+    Known (AUTH.hres M).toW.res (writeAll [] (AUTH.QFields M) (AUTH.Fields M) v) (.inl (.inr .Receive))
+      (writeAll [] [] [] PUnit.unit) (writeAll [] (AUTH.QFields M) (AUTH.Fields M) v)
+      (writeAll [] [] [RegTy.of (Option M)] (recvV v, ())) := by
+  have h := HRes.stepIs (AUTH.hres M) (.inl (.inr .Receive)) v
+  unfold Known
+  change _ ≫ (((AUTH.O M).iface.In (.inl (.inr .Receive))) ◁ writeAll [] (AUTH.QFields M) (AUTH.Fields M) v) ≫
+    (AUTH.hres M).toW.res.step (.inl (.inr .Receive)) = _
+  rw [h, reassoc_of% writeAll_whiskerRight_assocJoin]
+  obtain ⟨st, dl, ⟨⟩⟩ := v
+  simp only [HRes.pc, fullCode, wholeCode, AUTH.hres, toProg_readC]
+  rw [writeAll_eval_readAll, AUTH.handle_B_Receive_eq]
+  rcases dl with _ | _ <;>
+  ·   simp only [QCode.place, QCode.extend, QCode.bind, QCode.toProg, eval_precomp, ownV, readV, mergeV, recvV,
+        ite_true, ite_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, AC.Prog.eval_ret, Iso.symm_hom,
+        Iso.hom_inv_id_assoc, reduceCtorEq]
+      exact finishH_known _ _ _ _ _
+
+theorem recvA_step (M : Type) [CanHold QSys (Option M)] [CanHold QSys M] (v : Vals (AUTHR.Fields M)) :
+    Known (AUTHR.hres M).toW.res (writeAll [] (AUTHR.QFields M) (AUTHR.Fields M) v) (.inl (.inl .Receive))
+      (writeAll [] [] [] PUnit.unit) (writeAll [] (AUTHR.QFields M) (AUTHR.Fields M) v)
+      (writeAll [] [] [RegTy.of (Option M)] (recvV v, ())) := by
+  have h := HRes.stepIs (AUTHR.hres M) (.inl (.inl .Receive)) v
+  unfold Known
+  change _ ≫ (((AUTHR.O M).iface.In (.inl (.inl .Receive))) ◁ writeAll [] (AUTHR.QFields M) (AUTHR.Fields M) v) ≫
+    (AUTHR.hres M).toW.res.step (.inl (.inl .Receive)) = _
+  rw [h, reassoc_of% writeAll_whiskerRight_assocJoin]
+  obtain ⟨st, dl, ⟨⟩⟩ := v
+  simp only [HRes.pc, fullCode, wholeCode, AUTHR.hres, toProg_readC]
+  rw [writeAll_eval_readAll, AUTHR.handle_A_Receive_eq]
+  rcases dl with _ | _ <;>
+  ·   simp only [QCode.place, QCode.extend, QCode.bind, QCode.toProg, eval_precomp, ownV, readV, mergeV, recvV,
+        ite_true, ite_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, AC.Prog.eval_ret, Iso.symm_hom,
+        Iso.hom_inv_id_assoc, reduceCtorEq]
+      exact finishH_known _ _ _ _ _
+
+/-! ### The copies' steps, as Alice asks them -/
+
+theorem prep_stepXa (vv vb va vq) (xθ : BB84.Bits n × BB84.Bits n) :
+    Known (Xa n m k ℓ t).left.res (writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts (xsF n m k ℓ t vv vb va vq))
+      (.inl .Prepare) (writeAll [] [] [RegTy.of (BB84.Bits n × BB84.Bits n)] (xθ, ()))
+      (writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts (xsF n m k ℓ t vv vb va (prepQ n xθ vq)))
+      (writeAll [] [] [] PUnit.unit) := by
+  change Known ((F1 n m k ℓ t).res.restrict (ρa n m k ℓ t).toRelabel) _ (.inl (.inl .Prepare)) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  exact Known.parW_inl _ _ _ _ _ (HF1 n m k ℓ t) rfl _ (prep_stepQ n vq xθ)
+
+theorem abSend_stepXa (vv vb va vq) (msg : AliceMsg n m k ℓ t) :
+    Known (Xa n m k ℓ t).left.res (writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts (xsF n m k ℓ t vv vb va vq))
+      (.inr (.inl .Send)) (writeAll [] [] ((AUTH.O (AliceMsg n m k ℓ t)).Q (.inl (.inl .Send))) (msg, ()))
+      (writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts (xsF n m k ℓ t vv vb (sendV msg va) vq))
+      (writeAll [] [] [] PUnit.unit) := by
+  change Known ((F1 n m k ℓ t).res.restrict (ρa n m k ℓ t).toRelabel) _ (.inl (.inr (.inl .Send))) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.parW_inr _ _ _ _ _ (HF1 n m k ℓ t) rfl _ ?_
+  refine Known.parW_inl _ _ _ _ _ (HF2 n m k ℓ t) rfl _ ?_
+  exact sendA_step _ va msg
+
+theorem baRecv_stepXa (vv vb va vq) :
+    Known (Xa n m k ℓ t).left.res (writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts (xsF n m k ℓ t vv vb va vq))
+      (.inr (.inr (.inl .Receive))) (writeAll [] [] [] PUnit.unit)
+      (writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts (xsF n m k ℓ t vv vb va vq))
+      (writeAll [] [] [RegTy.of (Option (BobMsg n))] (recvV vb, ())) := by
+  change Known ((F1 n m k ℓ t).res.restrict (ρa n m k ℓ t).toRelabel) _ (.inl (.inr (.inr (.inl .Receive)))) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.parW_inr _ _ _ _ _ (HF1 n m k ℓ t) rfl _ ?_
+  refine Known.parW_inr _ _ _ _ _ (HF2 n m k ℓ t) rfl _ ?_
+  refine Known.parW_inl _ _ _ _ _ (H3 n) rfl _ ?_
+  exact recvA_step _ vb
+
+theorem vbRecv_stepXa (vv vb va vq) :
+    Known (Xa n m k ℓ t).left.res (writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts (xsF n m k ℓ t vv vb va vq))
+      (.inr (.inr (.inr .Receive))) (writeAll [] [] [] PUnit.unit)
+      (writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts (xsF n m k ℓ t vv vb va vq))
+      (writeAll [] [] [RegTy.of (Option Bool)] (recvV vv, ())) := by
+  change Known ((F1 n m k ℓ t).res.restrict (ρa n m k ℓ t).toRelabel) _ (.inl (.inr (.inr (.inr .Receive)))) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.parW_inr _ _ _ _ _ (HF1 n m k ℓ t) rfl _ ?_
+  refine Known.parW_inr _ _ _ _ _ (HF2 n m k ℓ t) rfl _ ?_
+  refine Known.parW_inr _ _ _ _ _ (H3 n) rfl _ ?_
+  exact recvA_step _ vv
+
+/-! ### The copies' steps, as Bob asks them -/
+
+theorem measNone_stepXb (y : Vals (aliceY n m k ℓ t).Ts) (vv vb va vq) (θ' : BB84.Bits n) (hv : (!vq.2.2.1 || vq.2.2.2.1) = true) :
+    Known (Xb n m k ℓ t).left.res (writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq)))
+      (.inl .Measure) (writeAll [] [] [RegTy.of (BB84.Bits n)] (θ', ()))
+      (writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq)))
+      (writeAll [] [] [RegTy.of (Option (BB84.Bits n))] (none, ())) := by
+  change Known ((Fa n m k ℓ t).res.restrict (ρb n m k ℓ t).toRelabel) _ (.inl (.inl .Measure)) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.besideW_inr _ _ _ _ (Ha n m k ℓ t) rfl y ?_
+  change Known ((F1 n m k ℓ t).res.restrict (ρa n m k ℓ t).toRelabel) _ (.inr (.inl (.inl .Measure))) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.parW_inl _ _ _ _ _ (HF1 n m k ℓ t) rfl _ ?_
+  exact measNone_step n vq θ' hv
+
+theorem abRecv_stepXb (y : Vals (aliceY n m k ℓ t).Ts) (vv vb va vq) :
+    Known (Xb n m k ℓ t).left.res (writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq)))
+      (.inr (.inl .Receive)) (writeAll [] [] [] PUnit.unit)
+      (writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq)))
+      (writeAll [] [] [RegTy.of (Option (AliceMsg n m k ℓ t))] (recvV va, ())) := by
+  change Known ((Fa n m k ℓ t).res.restrict (ρb n m k ℓ t).toRelabel) _ (.inl (.inr (.inl .Receive))) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.besideW_inr _ _ _ _ (Ha n m k ℓ t) rfl y ?_
+  change Known ((F1 n m k ℓ t).res.restrict (ρa n m k ℓ t).toRelabel) _ (.inr (.inl (.inr (.inl .Receive)))) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.parW_inr _ _ _ _ _ (HF1 n m k ℓ t) rfl _ ?_
+  refine Known.parW_inl _ _ _ _ _ (HF2 n m k ℓ t) rfl _ ?_
+  exact recvB_step _ va
+
+theorem baSend_stepXb (y : Vals (aliceY n m k ℓ t).Ts) (vv vb va vq) (msg : BobMsg n) :
+    Known (Xb n m k ℓ t).left.res (writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq)))
+      (.inr (.inr (.inl .Send))) (writeAll [] [] ((AUTHR.O (BobMsg n)).Q (.inl (.inr .Send))) (msg, ()))
+      (writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts (Vals.append _ _ y (xsF n m k ℓ t vv (sendV msg vb) va vq)))
+      (writeAll [] [] [] PUnit.unit) := by
+  change Known ((Fa n m k ℓ t).res.restrict (ρb n m k ℓ t).toRelabel) _ (.inl (.inr (.inr (.inl .Send)))) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.besideW_inr _ _ _ _ (Ha n m k ℓ t) rfl y ?_
+  change Known ((F1 n m k ℓ t).res.restrict (ρa n m k ℓ t).toRelabel) _ (.inr (.inl (.inr (.inr (.inl .Send))))) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.parW_inr _ _ _ _ _ (HF1 n m k ℓ t) rfl _ ?_
+  refine Known.parW_inr _ _ _ _ _ (HF2 n m k ℓ t) rfl _ ?_
+  refine Known.parW_inl _ _ _ _ _ (H3 n) rfl _ ?_
+  exact sendB_step _ vb msg
+
+theorem vbSend_stepXb (y : Vals (aliceY n m k ℓ t).Ts) (vv vb va vq) (msg : Bool) :
+    Known (Xb n m k ℓ t).left.res (writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq)))
+      (.inr (.inr (.inr .Send))) (writeAll [] [] ((AUTHR.O Bool).Q (.inl (.inr .Send))) (msg, ()))
+      (writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts (Vals.append _ _ y (xsF n m k ℓ t (sendV msg vv) vb va vq)))
+      (writeAll [] [] [] PUnit.unit) := by
+  change Known ((Fa n m k ℓ t).res.restrict (ρb n m k ℓ t).toRelabel) _ (.inl (.inr (.inr (.inr .Send)))) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.besideW_inr _ _ _ _ (Ha n m k ℓ t) rfl y ?_
+  change Known ((F1 n m k ℓ t).res.restrict (ρa n m k ℓ t).toRelabel) _ (.inr (.inl (.inr (.inr (.inr .Send))))) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  refine Known.parW_inr _ _ _ _ _ (HF1 n m k ℓ t) rfl _ ?_
+  refine Known.parW_inr _ _ _ _ _ (HF2 n m k ℓ t) rfl _ ?_
+  refine Known.parW_inr _ _ _ _ _ (H3 n) rfl _ ?_
+  exact sendB_step _ vv msg
+
+end ACBB84
+
