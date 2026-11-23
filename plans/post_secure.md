@@ -452,3 +452,21 @@ KEY; the real world keeps Alice's and Bob's converters' fields and releases keys
   - `normV`'s order.
   - Each port keeps it (`step_I`), and from such states `RUNe`'s step, mapped, is `RUN`'s.
 
+
+## S1, last part: route chosen (2026-11-23)
+
+Two routes for an honest port of `RUNe → RUN ideal`, probed on Bob's `Start` (the richest):
+- **A (semantic values)**: compute each side's run as values (`PostRunSem`). Value lemmas cost 3–33k each, but Bob's
+  measurement bridge cost 206k and still stalled on term shapes.
+- **B (code equality, chosen by the user)**: both sides run the *same code* against `F1` on Bob's ports, with a
+  bystander (KEY's fields in the ideal run, Alice's converter state in the real one). The code equality
+  (`probeB_code`) cost 3.8k, first try.
+
+Built (`Proofs/PostRunCode.lean`, ≈6 s): `homE_bob`, `homR_bob`, the two simulations onto
+`(F1.res.restrict bobInF1).withRight _ _`. They are chains of generic isos: `parInrIso`, `withRightRestrictIso`,
+`rightIso`/`leftIso`, `relabelIso`, `restrictRIso`, `withRightIso`, plus ac-core `carryIso` and `parLRestrictR`.
+
+Next:
+1. Equate Bob's `Start` runs through `run_hom` on both sides and `probeB_code`.
+2. The frame assembly, then the other ports the same way (Alice's ports through `Xa` directly).
+3. Prune the Route A lemmas once they are superseded.
