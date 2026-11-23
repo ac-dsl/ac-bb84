@@ -83,6 +83,13 @@ def withRightIso {R S : Resource P} (h : Resource.Iso R S) (E : C) (e : 𝟙_ C 
     rw [← associator_naturality_middle, ← comp_whiskerRight_assoc, h.step, comp_whiskerRight_assoc,
       associator_inv_naturality_middle_assoc]
 
+/-- **A renamed code, run**: the code run against the resource restricted. -/
+theorem run_toProg_rename [Model C] [Classical C] {Q : Interface C} (R : Resource P) (m : Relabel P Q)
+    {Γ Δ : List C} {α : Type} {B : C} (c : QCode Q Γ Δ α) (f : α → (ctx Δ ⟶ B)) :
+    run R ((c.rename m).toProg fun a => .ret (f a)) = run (R.restrict m) (c.toProg fun a => .ret (f a)) := by
+  rw [show (fun a => Prog.ret (P := P) (f a)) = fun a => (Prog.ret (P := Q) (f a)).rename m from rfl,
+    QCode.toProg_rename, run_rename]
+
 end ACLang
 
 namespace ACBB84
@@ -208,5 +215,17 @@ theorem blkB_handle (x θ : BB84.Bits n) (π : TestSet m k) (pa : Seed m ℓ) (a
   congr 1
   funext ⟨o, _⟩
   cases o <;> rfl
+
+/-- **The ideal run of `blkB`** is Bob's `Start` handler run against the simulator's copies on his ports. -/
+theorem runE_blkB {B : QSys} (x θ : BB84.Bits n) (π : TestSet m k) (pa : Seed m ℓ) (au : Seed m t)
+    (θ' y : BB84.Bits n) (aS bD an aD jd tA tB : Bool) (f : SF n m k ℓ t → (ctx ([] ++ᶜ post_secure.sim.QFields) ⟶ B)) :
+    run (Xs n m k ℓ t).right.res
+        (((blkB n m k ℓ t post_secure.sim.QFields true (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ())).rename
+          (σSI n m k ℓ t)).toProg fun v' => .ret (f v')) =
+      run (((Xs n m k ℓ t).right.res.restrict (σSI n m k ℓ t)).restrict (bobInSIc n m k ℓ t))
+        ((post.bob.handle_B_Start n m k ℓ t ⟨⟩ (θ', y, false, jd, ())).toProg fun r =>
+          .ret (f (setB (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ()) r.2))) := by
+  rw [blkB_handle, QCode.rename_bind, QCode.toProg_bind]
+  exact (run_toProg_rename _ _ _ _).trans (run_toProg_rename _ _ _ _)
 
 end ACBB84
