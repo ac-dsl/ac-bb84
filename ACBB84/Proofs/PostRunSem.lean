@@ -125,4 +125,103 @@ theorem aliceGet_known (y : Vals (post.alice.Fields n m k ℓ t)) (vv vb va vq) 
       (writeAll [] [] ((KEY.A ℓ).A .Get) (aGetOut y vv vb, ())) :=
   fa_known_Get _ _ _ _ _ (aliceGet_run y vv vb va vq)
 
+/-! ### Alice on the top layer -/
+
+theorem aliceStart_knownF (b : Vals (bobY n m k ℓ t).Ts) (y : Vals (post.alice.Fields n m k ℓ t)) (vv vb va vq) :
+    Known (Fb n m k ℓ t).res (writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts
+        (Vals.append (bobY n m k ℓ t).Ts _ b (Vals.append (aliceY n m k ℓ t).Ts _ y (xsF n m k ℓ t vv vb va vq))))
+      (.inr (.inl .Start)) (writeAll [] [] [] PUnit.unit) (writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts
+        (Vals.append (bobY n m k ℓ t).Ts _ b (Vals.append (aliceY n m k ℓ t).Ts _ (aStart y)
+          (xsF n m k ℓ t vv vb va (if y.2.2.2.2.2.1 then vq else prepQ n (y.1, y.2.1) vq)))))
+      (writeAll [] [] ((KEY.A ℓ).A .Start) ⟨⟩) := by
+  refine Known.besideW_inr _ _ _ _ (Hb n m k ℓ t) rfl b ?_
+  change Known ((Fa n m k ℓ t).res.restrict (ρb n m k ℓ t).toRelabel) _ (.inr (.inl .Start)) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  exact aliceStart_known y vv vb va vq
+
+theorem aliceGet_knownF (b : Vals (bobY n m k ℓ t).Ts) (y : Vals (post.alice.Fields n m k ℓ t)) (vv vb va vq) :
+    Known (Fb n m k ℓ t).res (writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts
+        (Vals.append (bobY n m k ℓ t).Ts _ b (Vals.append (aliceY n m k ℓ t).Ts _ y (xsF n m k ℓ t vv vb va vq))))
+      (.inr (.inl .Get)) (writeAll [] [] [] PUnit.unit) (writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts
+        (Vals.append (bobY n m k ℓ t).Ts _ b (Vals.append (aliceY n m k ℓ t).Ts _ (aGetY y vb)
+          (xsF n m k ℓ t vv vb (aGetVa y vb va) vq))))
+      (writeAll [] [] ((KEY.A ℓ).A .Get) (aGetOut y vv vb, ())) := by
+  refine Known.besideW_inr _ _ _ _ (Hb n m k ℓ t) rfl b ?_
+  change Known ((Fa n m k ℓ t).res.restrict (ρb n m k ℓ t).toRelabel) _ (.inr (.inl .Get)) _ _ _
+  refine Known.restrict _ _ (Known.congr _ (by known_cast) (by known_cast) ?_)
+  exact aliceGet_known y vv vb va vq
+
+/-! ### Bob's `Get` -/
+
+/-- Alice's answer, as Bob's `Get` hears it: once he measured, the delivered message. -/
+abbrev bHeard (b : Vals (post.bob.Fields n)) (va : Vals (AUTH.Fields (AliceMsg n m k ℓ t))) :
+    Option (AliceMsg n m k ℓ t) :=
+  if b.2.2.1 then recvV va else none
+
+abbrev bGetB (b : Vals (post.bob.Fields n)) (va : Vals (AUTH.Fields (AliceMsg n m k ℓ t))) : Vals (post.bob.Fields n) :=
+  match b with
+  | (θ', y, ms, jd, ()) => (θ', y, ms, jd || (bHeard (θ', y, ms, jd, ()) va).isSome, ())
+
+abbrev bGetVv (b : Vals (post.bob.Fields n)) (va : Vals (AUTH.Fields (AliceMsg n m k ℓ t)))
+    (vv : Vals (AUTHR.Fields Bool)) : Vals (AUTHR.Fields Bool) :=
+  match b, bHeard b va with
+  | (θ', y, _, jd, ()), some msg => if jd then vv else sendV (bobFinish (ℓ := ℓ) y θ' msg).1 vv
+  | _, none => vv
+
+abbrev bGetOut (b : Vals (post.bob.Fields n)) (va : Vals (AUTH.Fields (AliceMsg n m k ℓ t))) : Option (BB84.Bits ℓ) :=
+  match b, bHeard b va with
+  | (θ', y, _, _, ()), some msg => (bobFinish (ℓ := ℓ) y θ' msg).2
+  | _, none => none
+
+set_option maxRecDepth 20000 in
+theorem bobGet_run (b : Vals (post.bob.Fields n)) (y : Vals (aliceY n m k ℓ t).Ts) (vv vb va vq) :
+    (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts
+        (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq))) ≫
+      run (Xb n m k ℓ t).left.res (((bobY n m k ℓ t).handle .Get ⟨⟩ b).toProg fun r =>
+        .ret (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Get) r.1 r.2)) =
+    (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts
+        (Vals.append _ _ y (xsF n m k ℓ t (bGetVv b va vv) vb va vq))) ≫
+      (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Get) (bGetOut b va, ())
+        (bGetB b va) ▷ _) := by
+  obtain ⟨θ', yb, ms, jd, ⟨⟩⟩ := b
+  show _ ≫ run _ ((QCode.rename _ (post.bob.handle_B_Get n m k ℓ t ⟨⟩ _)).toProg _) = _
+  unfold post.bob.handle_B_Get
+  cases ms
+  · simp only [Bool.not_false, ite_true, QCode.rename, QCode.toProg, bGetVv, bGetB, bGetOut, bHeard,
+      Bool.false_eq_true, ite_false, Option.isSome_none, Bool.or_false]
+    rfl
+  · simp only [Bool.not_true, Bool.false_eq_true, ite_false, QCode.rename]
+    refine (run_askQ_of_known _ _ _ _ _ _ _ _ _ _ _ _ (by rename_cast) (by rename_cast)
+      (abRecv_stepXb y vv vb va vq)).trans ?_
+    obtain ⟨sa, da, ⟨⟩⟩ := va
+    cases da
+    · simp only [recvV, Bool.false_eq_true, ite_false, QCode.rename, QCode.toProg, bGetVv, bGetB, bGetOut,
+        bHeard, ite_true, Option.isSome_none, Bool.or_false]
+      rfl
+    · cases sa with
+      | none =>
+        simp only [recvV, ite_true, QCode.rename, QCode.toProg, bGetVv, bGetB, bGetOut, bHeard,
+          Option.isSome_none, Bool.or_false]
+        rfl
+      | some msg =>
+        simp only [recvV, ite_true]
+        cases jd
+        · simp only [Bool.not_false, ite_true, QCode.rename]
+          refine (run_askQ_of_known _ _ _ _ _ _ _ _ _ _ _ _ (by rename_cast) (by rename_cast)
+            (vbSend_stepXb y vv vb _ vq (bobFinish (ℓ := ℓ) yb θ' msg).1)).trans ?_
+          simp only [QCode.rename, QCode.toProg, bGetVv, bGetB, bGetOut, bHeard, ite_true, Option.isSome_some,
+            Bool.or_true, Bool.false_eq_true, ite_false]
+          rfl
+        · simp only [Bool.not_true, Bool.false_eq_true, ite_false, QCode.rename, QCode.toProg, bGetVv, bGetB,
+            bGetOut, bHeard, ite_true, Option.isSome_some, Bool.or_true]
+          rfl
+
+theorem bobGet_known (b : Vals (post.bob.Fields n)) (y : Vals (aliceY n m k ℓ t).Ts) (vv vb va vq) :
+    Known (Fb n m k ℓ t).res (writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts
+        (Vals.append (bobY n m k ℓ t).Ts _ b (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq)))) (.inl .Get)
+      (writeAll [] [] [] PUnit.unit) (writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts
+        (Vals.append (bobY n m k ℓ t).Ts _ (bGetB b va) (Vals.append _ _ y (xsF n m k ℓ t (bGetVv b va vv) vb va vq))))
+      (writeAll [] [] ((KEY.B ℓ).A .Get) (bGetOut b va, ())) :=
+  fb_known_Get _ _ _ _ _ (bobGet_run b y vv vb va vq)
+
 end ACBB84

@@ -300,5 +300,104 @@ theorem fa_known_Get (y y' : Vals (aliceY n m k ℓ t).Ts) (xs xs' : Vals (Xa n 
     assocJoin_nil_left_hom]
   exact finishH_known _ _ _ _ _
 
+/-- Bob's step on the top fused layer at `Start`: his handler run against the copies. -/
+theorem fbStep_Start (y : Vals (bobY n m k ℓ t).Ts) (xs : Vals (Xb n m k ℓ t).Ts) :
+    (((KEY.B ℓ).sum ((KEY.A ℓ).sum (IE n m k ℓ t))).iface.In (.inl .Start) ◁
+      writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts (Vals.append _ _ y xs)) ≫ (Fb n m k ℓ t).res.step (.inl .Start) =
+    (assocJoin (regs []) [] (Fb n m k ℓ t).qf).hom ≫
+      eqToHom (congrArg ctx (capp_assoc [] (bobY n m k ℓ t).qf (Xb n m k ℓ t).qf).symm) ≫
+      (join ([] ++ᶜ (bobY n m k ℓ t).qf) (Xb n m k ℓ t).qf).inv ≫
+        ((ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts xs) ≫
+          run (Xb n m k ℓ t).left.res (((bobY n m k ℓ t).handle .Start ⟨⟩ y).toProg fun r =>
+            .ret (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Start) r.1 r.2))) ≫
+        (α_ _ _ _).hom ≫ (_ ◁ gJoin (bobY n m k ℓ t).Ts (bobY n m k ℓ t).qf (Xb n m k ℓ t).Ts (Xb n m k ℓ t).qf) := by
+  have h1 : (Fb n m k ℓ t).StepIs (besidePC (Xb n m k ℓ t) (pcXb n m k ℓ t) (bobY n m k ℓ t)) :=
+    WRes.ofCode_stepIs _ _ _ _
+  rw [h1 (.inl .Start)]
+  exact congrArg (_ ≫ ·) (eval_stackHandle_run (Xb n m k ℓ t).left (pcXb n m k ℓ t).left
+    (WRes.stepIs_left _ _ (Xb_stepIs n m k ℓ t)) (bobY n m k ℓ t) .Start ⟨⟩ y xs)
+
+/-- Bob's step on the top fused layer at `Get`: his handler run against the copies. -/
+theorem fbStep_Get (y : Vals (bobY n m k ℓ t).Ts) (xs : Vals (Xb n m k ℓ t).Ts) :
+    (((KEY.B ℓ).sum ((KEY.A ℓ).sum (IE n m k ℓ t))).iface.In (.inl .Get) ◁
+      writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts (Vals.append _ _ y xs)) ≫ (Fb n m k ℓ t).res.step (.inl .Get) =
+    (assocJoin (regs []) [] (Fb n m k ℓ t).qf).hom ≫
+      eqToHom (congrArg ctx (capp_assoc [] (bobY n m k ℓ t).qf (Xb n m k ℓ t).qf).symm) ≫
+      (join ([] ++ᶜ (bobY n m k ℓ t).qf) (Xb n m k ℓ t).qf).inv ≫
+        ((ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts xs) ≫
+          run (Xb n m k ℓ t).left.res (((bobY n m k ℓ t).handle .Get ⟨⟩ y).toProg fun r =>
+            .ret (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Get) r.1 r.2))) ≫
+        (α_ _ _ _).hom ≫ (_ ◁ gJoin (bobY n m k ℓ t).Ts (bobY n m k ℓ t).qf (Xb n m k ℓ t).Ts (Xb n m k ℓ t).qf) := by
+  have h1 : (Fb n m k ℓ t).StepIs (besidePC (Xb n m k ℓ t) (pcXb n m k ℓ t) (bobY n m k ℓ t)) :=
+    WRes.ofCode_stepIs _ _ _ _
+  rw [h1 (.inl .Get)]
+  exact congrArg (_ ≫ ·) (eval_stackHandle_run (Xb n m k ℓ t).left (pcXb n m k ℓ t).left
+    (WRes.stepIs_left _ _ (Xb_stepIs n m k ℓ t)) (bobY n m k ℓ t) .Get ⟨⟩ y xs)
+
+
+set_option maxRecDepth 20000 in
+/-- **Bob's step on the top fused layer, from a known run of his handler.** -/
+theorem fb_known_Start (y y' : Vals (bobY n m k ℓ t).Ts) (xs xs' : Vals (Xb n m k ℓ t).Ts)
+    (a : Vals ((KEY.B ℓ).A .Start))
+    (hrun : (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts xs) ≫
+        run (Xb n m k ℓ t).left.res (((bobY n m k ℓ t).handle .Start ⟨⟩ y).toProg fun r =>
+          .ret (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Start) r.1 r.2)) =
+      (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts xs') ≫
+        (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Start) a y' ▷ _)) :
+    Known (Fb n m k ℓ t).res (writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts (Vals.append _ _ y xs)) (.inl .Start)
+      (writeAll [] [] [] PUnit.unit) (writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts (Vals.append _ _ y' xs'))
+      (writeAll [] [] ((KEY.B ℓ).A .Start) a) := by
+  unfold Known
+  rw [fbStep_Start, hrun]
+  have e1 : (join ([] ++ᶜ (bobY n m k ℓ t).qf) (Xb n m k ℓ t).qf).inv ≫
+      (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Start) a y' ▷ ctx (Xb n m k ℓ t).qf) ≫
+      (_ ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts xs') ≫ (α_ _ _ _).hom ≫
+      (_ ◁ gJoin (bobY n m k ℓ t).Ts (bobY n m k ℓ t).qf (Xb n m k ℓ t).Ts (Xb n m k ℓ t).qf) =
+      eqToHom (congrArg ctx (capp_assoc [] (bobY n m k ℓ t).qf (Xb n m k ℓ t).left.qf)) ≫
+        QCode.finishH [] ((bobY n m k ℓ t).qf ++ᶜ (Xb n m k ℓ t).left.qf)
+          ((bobY n m k ℓ t).Ts ++ (Xb n m k ℓ t).left.Ts) ((KEY.B ℓ).A .Start) a (Vals.append _ _ y' xs') := by
+    rw [finishH_gJoin (X := (Xb n m k ℓ t).left)]
+    beta_reduce
+    rw [backMap_id, Category.id_comp]
+    conv_rhs => rw [← Category.assoc, eqToHom_leafFinW]
+    rfl
+  rw [whisker_exchange]
+  simp only [Category.assoc]
+  rw [e1, eqToHom_trans_assoc, eqToHom_refl, Category.id_comp, writeAll_nil, id_whiskerRight, Category.id_comp,
+    assocJoin_nil_left_hom]
+  exact finishH_known _ _ _ _ _
+
+set_option maxRecDepth 20000 in
+/-- **Bob's step on the top fused layer, from a known run of his handler.** -/
+theorem fb_known_Get (y y' : Vals (bobY n m k ℓ t).Ts) (xs xs' : Vals (Xb n m k ℓ t).Ts)
+    (a : Vals ((KEY.B ℓ).A .Get))
+    (hrun : (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts xs) ≫
+        run (Xb n m k ℓ t).left.res (((bobY n m k ℓ t).handle .Get ⟨⟩ y).toProg fun r =>
+          .ret (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Get) r.1 r.2)) =
+      (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts xs') ≫
+        (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Get) a y' ▷ _)) :
+    Known (Fb n m k ℓ t).res (writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts (Vals.append _ _ y xs)) (.inl .Get)
+      (writeAll [] [] [] PUnit.unit) (writeAll [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts (Vals.append _ _ y' xs'))
+      (writeAll [] [] ((KEY.B ℓ).A .Get) a) := by
+  unfold Known
+  rw [fbStep_Get, hrun]
+  have e1 : (join ([] ++ᶜ (bobY n m k ℓ t).qf) (Xb n m k ℓ t).qf).inv ≫
+      (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Get) a y' ▷ ctx (Xb n m k ℓ t).qf) ≫
+      (_ ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts xs') ≫ (α_ _ _ _).hom ≫
+      (_ ◁ gJoin (bobY n m k ℓ t).Ts (bobY n m k ℓ t).qf (Xb n m k ℓ t).Ts (Xb n m k ℓ t).qf) =
+      eqToHom (congrArg ctx (capp_assoc [] (bobY n m k ℓ t).qf (Xb n m k ℓ t).left.qf)) ≫
+        QCode.finishH [] ((bobY n m k ℓ t).qf ++ᶜ (Xb n m k ℓ t).left.qf)
+          ((bobY n m k ℓ t).Ts ++ (Xb n m k ℓ t).left.Ts) ((KEY.B ℓ).A .Get) a (Vals.append _ _ y' xs') := by
+    rw [finishH_gJoin (X := (Xb n m k ℓ t).left)]
+    beta_reduce
+    rw [backMap_id, Category.id_comp]
+    conv_rhs => rw [← Category.assoc, eqToHom_leafFinW]
+    rfl
+  rw [whisker_exchange]
+  simp only [Category.assoc]
+  rw [e1, eqToHom_trans_assoc, eqToHom_refl, Category.id_comp, writeAll_nil, id_whiskerRight, Category.id_comp,
+    assocJoin_nil_left_hom]
+  exact finishH_known _ _ _ _ _
+
 end ACBB84
 
