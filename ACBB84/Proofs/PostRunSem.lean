@@ -279,4 +279,72 @@ theorem meas_stepXb (y : Vals (aliceY n m k ℓ t).Ts) (vv vb va pr tk) (θ' : B
   simp only [Category.assoc]
   exact (Iso.eq_inv_comp _).mpr (finishH_known _ _ _ _ _)
 
+set_option maxRecDepth 20000 in
+/-- **Bob starts, something being there to measure**: the measuring code, then in each branch his bases sent and the
+outcome kept. -/
+theorem bobStart_run_meas (θ' yb : BB84.Bits n) (jd : Bool) (y : Vals (aliceY n m k ℓ t).Ts) (vv vb va pr tk) :
+    (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts
+        (Vals.append _ _ y (xsF n m k ℓ t vv vb va (pr, tk, true, false, ())))) ≫
+      run (Xb n m k ℓ t).left.res (((bobY n m k ℓ t).handle .Start ⟨⟩ (θ', yb, false, jd, ())).toProg fun r =>
+        .ret (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Start) r.1 r.2)) =
+    PreB n m k ℓ t θ' ≫ ((measCb n m k ℓ t y).toProg fun y' => .ret ((λ_ _).inv ≫
+      (ctx ([] ++ᶜ []) ◁ ((join [] (Xb n m k ℓ t).qf).inv ≫ (λ_ _).hom ≫ writeAll [] (Xb n m k ℓ t).qf
+        (Xb n m k ℓ t).Ts (Vals.append _ _ y (xsF n m k ℓ t vv (sendV θ' vb) va (pr, tk, true, true, ()))))) ≫
+      (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Start) ⟨⟩ (θ', y', true, jd, ()) ▷ _))).eval := by
+  show _ ≫ run _ ((QCode.rename _ (post.bob.handle_B_Start n m k ℓ t ⟨⟩ _)).toProg _) = _
+  unfold post.bob.handle_B_Start
+  simp only [Bool.false_eq_true, ite_false, QCode.rename]
+  refine (run_askQ_branch' (R := (Xb n m k ℓ t).left.res) (i := .inl .Measure)
+    (w := writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts
+      (Vals.append _ _ y (xsF n m k ℓ t vv vb va (pr, tk, true, false, ()))))
+    (c := measCb n m k ℓ t y) (Pre := PreB n m k ℓ t θ')
+    (G := fun _ => (join [] (Xb n m k ℓ t).qf).inv ≫ (λ_ _).hom ≫ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts
+      (Vals.append _ _ y (xsF n m k ℓ t vv vb va (pr, tk, true, true, ())))) (a := fun y' => (some y', ()))
+    (qi := (writeAll [] [] [RegTy.of (BB84.Bits n)] (θ', ()) : 𝟙_ QSys ⟶ (IB n m k ℓ t).iface.In (.inl .Measure)))
+    (ao := fun y' => (writeAll [] [] [RegTy.of (Option (BB84.Bits n))] (some y', ()) :
+      𝟙_ QSys ⟶ (IB n m k ℓ t).iface.Out (.inl .Measure))) (Xs := _) (Us := _) (q := _) (eIn := _)
+    (eOut := _) (k := _) (κ := _) (hq := by rename_cast) (ha := fun _ => by rename_cast)
+    (hstep := meas_stepXb y vv vb va pr tk θ')).trans ?_
+  refine congrArg (_ ≫ ·) (eval_toProg_congr _ fun y' => ?_)
+  simp only [QCode.rename]
+  refine congrArg (_ ≫ ·) ?_
+  exact (run_askQ_of_known _ _ _ _ _ _ _ _ _ _ _ _ (by rename_cast) (by rename_cast)
+    (Known.precomp _ ((join [] (Xb n m k ℓ t).qf).inv ≫ (λ_ _).hom)
+      (baSend_stepXb y vv vb va (pr, tk, true, true, ()) θ'))).trans rfl
+
+set_option maxRecDepth 20000 in
+/-- **Bob starts, already measured**: nothing happens. -/
+theorem bobStart_run_done (θ' yb : BB84.Bits n) (jd : Bool) (y : Vals (aliceY n m k ℓ t).Ts) (vv vb va vq) :
+    (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts
+        (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq))) ≫
+      run (Xb n m k ℓ t).left.res (((bobY n m k ℓ t).handle .Start ⟨⟩ (θ', yb, true, jd, ())).toProg fun r =>
+        .ret (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Start) r.1 r.2)) =
+    (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts
+        (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq))) ≫
+      (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Start) ⟨⟩ (θ', yb, true, jd, ()) ▷ _) := by
+  show _ ≫ run _ ((QCode.rename _ (post.bob.handle_B_Start n m k ℓ t ⟨⟩ _)).toProg _) = _
+  unfold post.bob.handle_B_Start
+  simp only [ite_true, QCode.rename, QCode.toProg]
+  rfl
+
+set_option maxRecDepth 20000 in
+/-- **Bob starts with nothing to measure**: the answer `none`, nothing changes. -/
+theorem bobStart_run_none (θ' yb : BB84.Bits n) (jd : Bool) (y : Vals (aliceY n m k ℓ t).Ts) (vv vb va vq)
+    (hv : (!vq.2.2.1 || vq.2.2.2.1) = true) :
+    (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts
+        (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq))) ≫
+      run (Xb n m k ℓ t).left.res (((bobY n m k ℓ t).handle .Start ⟨⟩ (θ', yb, false, jd, ())).toProg fun r =>
+        .ret (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Start) r.1 r.2)) =
+    (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts
+        (Vals.append _ _ y (xsF n m k ℓ t vv vb va vq))) ≫
+      (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts ((KEY.B ℓ).A .Start) ⟨⟩ (θ', yb, false, jd, ()) ▷ _) := by
+  show _ ≫ run _ ((QCode.rename _ (post.bob.handle_B_Start n m k ℓ t ⟨⟩ _)).toProg _) = _
+  unfold post.bob.handle_B_Start
+  simp only [Bool.false_eq_true, ite_false, QCode.rename]
+  refine (run_askQ_of_known _ _ _ _ _ _ _ _ _ _ _ (none, ()) ?_ ?_ (measNone_stepXb y vv vb va vq θ' hv)).trans ?_
+  · simp only [QCode.toProg]
+    rfl
+  · rename_cast
+  · rename_cast
+
 end ACBB84
