@@ -191,4 +191,22 @@ noncomputable def homR_bob : Resource.Hom ((Xb n m k ℓ t).left.res.restrict
   exact h1.comp (h2.comp (h3.comp (h4.comp (h5.comp (h6.comp (h7.comp (h8.comp (h9.comp (h10.comp
     (h11.comp (h12.comp h13)))))))))))
 
+/-- Bob's fields written into the simulator's mirror. -/
+def setB (v : SF n m k ℓ t) (b : Vals (post.bob.Fields n)) : SF n m k ℓ t :=
+  match v, b with
+  | (x, θ, π, pa, au, _, _, aS, _, bD, an, aD, _, tA, tB, ()), (θ', y, ms, jd, ()) =>
+    (x, θ, π, pa, au, θ', y, aS, ms, bD, an, aD, jd, tA, tB, ())
+
+/-- **Bob's `Start`, as code, is the simulator's block `blkB`**, his fields read off the mirror and written back. -/
+theorem blkB_handle (x θ : BB84.Bits n) (π : TestSet m k) (pa : Seed m ℓ) (au : Seed m t) (θ' y : BB84.Bits n)
+    (aS bD an aD jd tA tB : Bool) :
+    blkB n m k ℓ t post_secure.sim.QFields true (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ()) =
+      ((post.bob.handle_B_Start n m k ℓ t ⟨⟩ (θ', y, false, jd, ())).rename (bobInSIc n m k ℓ t)).bind
+        fun r => .done (setB (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ()) r.2) := by
+  unfold post.bob.handle_B_Start
+  simp only [blkB, Bool.not_false, Bool.and_self, ite_true]
+  congr 1
+  funext ⟨o, _⟩
+  cases o <;> rfl
+
 end ACBB84
