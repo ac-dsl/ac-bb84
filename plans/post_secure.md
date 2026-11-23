@@ -364,4 +364,23 @@ KEY; the real world keeps Alice's and Bob's converters' fields and releases keys
   KEY's other fields (`startedX`, `forX`, `newX`) and the simulator's mirrors (`baDone`, `abDone`, `toAlice`, `toBob`)
   are functions of these on reachable states (after the catch-up `newX` are false; `forA` is the delivered verdict
   …): a `HomOn` with a normaliser forcing them, or a `Hom` from `RUN ideal` reconstructing them.
+- **Refined (2026-11-23).**
+  - `RUN κ`: a generic wrapper of the real fused system `Fb`: one drawn field `K` in front, the code at Alice's and
+    Bob's `Get` post-processed by `κ` (`ideal`: `some K` exactly when the real answer is `some`). `RUN real` is `Fb`
+    with a dead field (a projection `Hom`).
+  - Direction `RUNe → RUN ideal`, a `HomOn` whose map is a projection: Alice's and Bob's fields from the simulator's,
+    the copies, `K :=` KEY's key. It drops KEY's other fields and the simulator's mirrors, so the normaliser
+    (on `RUNe`) forces them to what the kept fields say on reachable states:
+    - `newX := false` (the catch-up clears them);
+    - `startedA := aliceSent`;
+    - `startedB := startedB || measured`: not `:= measured`, because a failed `Measure` leaves `startedB` set and
+      `measured` clear. Unobservable: with `measured` clear, `forB` is `none` and the catch-up's `gB` is a no-op;
+    - `forA := if toAlice then some (bobFinish y θ' msg).1 else none`, `forB` likewise with `toBob`;
+    - `baDone`/`abDone`/`toAlice`/`toBob` from the copies' delivered flags;
+    - and `normV`'s order.
+  - Per port: `RUNe`'s step from written normal fields through `Interp`/`CU` (as `kC_sem`), `RUN ideal`'s through
+    the converters' code. Bob's `Start` branches over `measC` on both sides.
+- Semantic check (2026-11-23), real converters against KEY and the catch-up, port by port: no mismatch found. Alice's
+  answer and Bob's verdict follow `newGetX` and the copies' flags; `forA` is set at `vb.Deliver` exactly when the
+  real verdict would be delivered; AUTH/AUTHR are authenticated, so the delivered `θb` is Bob's `θ'`.
 
