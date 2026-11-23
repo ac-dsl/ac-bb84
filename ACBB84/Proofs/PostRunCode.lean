@@ -291,4 +291,46 @@ theorem kC_startB (x θ : BB84.Bits n) (π : TestSet m k) (pa : Seed m ℓ) (au 
   rw [catchK_startB, runE_blkB]
   rfl
 
+set_option maxRecDepth 20000 in
+/-- **The run's step at Bob's `Start`, from its fields written**: his handler run against the real world's copies
+and Alice on his ports, the fields joined, the key put back in front. -/
+theorem runR_startB (K : BB84.Bits ℓ) (b : Vals (bobY n m k ℓ t).Ts) (w : Vals (Xb n m k ℓ t).Ts) :
+    ((IF n m k ℓ t).iface.In (.inl .Start) ◁ writeAll [] (Fb n m k ℓ t).qf (KT ℓ :: (Fb n m k ℓ t).Ts)
+        (K, Vals.append _ _ b w)) ≫ (RUN n m k ℓ t (κIdeal n m k ℓ t)).res.step (.inl .Start) =
+      (assocJoin (regs []) [] (Fb n m k ℓ t).qf).hom ≫
+        eqToHom (congrArg ctx (capp_assoc [] (bobY n m k ℓ t).qf (Xb n m k ℓ t).qf).symm) ≫
+        (join ([] ++ᶜ (bobY n m k ℓ t).qf) (Xb n m k ℓ t).qf).inv ≫
+        ((ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts w) ≫
+          run (Xb n m k ℓ t).left.res (((bobY n m k ℓ t).handle .Start ⟨⟩ b).toProg fun r =>
+              .ret (QCode.finishH [] (bobY n m k ℓ t).qf (bobY n m k ℓ t).Ts [] r.1 r.2))) ≫
+        (α_ _ _ _).hom ≫ (_ ◁ gJoin (bobY n m k ℓ t).Ts (bobY n m k ℓ t).qf (Xb n m k ℓ t).Ts (Xb n m k ℓ t).qf) ≫
+        (_ ◁ ins K _) := by
+  refine (WRes.ofCode_stepIs _ _ _ _ _ _).trans ?_
+  simp only [PortCode.withField, QCode.toProg_bind, QCode.toProg]
+  refine congrArg (_ ≫ ·) ?_
+  have hK : ∀ a : Vals [] × Vals (Fb n m k ℓ t).Ts,
+      QCode.finishH [] (Fb n m k ℓ t).qf (KT ℓ :: (Fb n m k ℓ t).Ts) []
+        (κIdeal n m k ℓ t (.inl .Start) K a.2 a.1) (K, a.2) =
+      (Prog.ret (P := Interface.empty (C := QSys)) (QCode.finishH [] (Fb n m k ℓ t).qf (Fb n m k ℓ t).Ts [] a.1 a.2)).eval ≫
+        (_ ◁ ins K _) := fun a => by
+    rw [AC.Prog.eval_ret, finishH_eq, finishH_eq]
+    erw [writeAll_cons_ins]
+    simp only [Category.assoc, MonoidalCategory.whiskerLeft_comp]
+  simp only [hK]
+  rw [← eval_toProg_comp]
+  change ((stackHandle (Xb n m k ℓ t).left (pcXb n m k ℓ t).left (bobY n m k ℓ t) .Start ⟨⟩
+    (Vals.append _ _ b w)).toProg _).eval ≫ _ = _
+  refine (congrArg (· ≫ _) (eval_stackHandle_run (Xb n m k ℓ t).left (pcXb n m k ℓ t).left
+    (WRes.stepIs_left _ _ (Xb_stepIs n m k ℓ t)) (bobY n m k ℓ t) .Start ⟨⟩ b w)).trans ?_
+  simp only [Category.assoc]
+
+/-- Bob's handler, as the fused converter's, run on the real world's copies: his own, on his ports. -/
+theorem runR_bob {B : QSys} (q : Vals ((KEY.B ℓ).Q .Start)) (b : Vals (bobY n m k ℓ t).Ts)
+    (f : Vals [] × Vals (bobY n m k ℓ t).Ts → (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ⟶ B)) :
+    run (Xb n m k ℓ t).left.res (((bobY n m k ℓ t).handle .Start q b).toProg fun r => .ret (f r)) =
+      run ((Xb n m k ℓ t).left.res.restrict
+          (sum4Relabel (QMEAS.B n) (AUTH.B (AliceMsg n m k ℓ t)) (AUTHR.B (BobMsg n)) (AUTHR.B Bool)))
+        ((post.bob.handle_B_Start n m k ℓ t q b).toProg fun r => .ret (f r)) :=
+  run_toProg_rename _ _ _ _
+
 end ACBB84
