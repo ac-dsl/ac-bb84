@@ -436,4 +436,19 @@ KEY; the real world keeps Alice's and Bob's converters' fields and releases keys
     `F1`.
   - `Get` ports also read the channels (`Receive`) and the key, which the blocks don't: there, compare KEY's answer
     (`keyOut`/`forX`) with the source's (`κIdeal`), and the `Receive`s are steps of `F1` leaving it unchanged.
+- **Done**: Bob's `Start` on his layer (`bobStart_run_done/_none/_meas`); `PostRunHom`: `projRun` (key, Bob's and
+  Alice's fields from the simulator's, the copies), `hRun`. The quantum fields of `Fs`, `Fb` and `F1` agree by `rfl`.
+- **The normaliser on `RUNe` (design)**: it forces every field `hRun` drops, and the copies' consistency that `RUN`
+  relies on, to what a run reaches:
+  - mirrors: `baDone := vb.delivered`, `abDone := va.delivered`, `toBob := va.delivered`, `toAlice := vv.delivered`;
+  - KEY: `newX := false`, `startedA := aliceSent`, `startedB := startedB || measured`,
+    `forA := if toAlice then some ok else none`, `forB` likewise with `toBob`, where `ok = (bobFinish y θ' msg).1`;
+  - channels:
+    - `vb.sent := if measured then some θ' else none`;
+    - `va.sent := if answered then some (aliceMsg …) else none`;
+    - `vv.sent := if judged then some ok else none`;
+    - `delivered := delivered && sent.isSome`;
+  - QMEAS: `prepared := if aliceSent then some (x, θ) else none`, `measured_q := measured`;
+  - `normV`'s order.
+  - Each port keeps it (`step_I`), and from such states `RUNe`'s step, mapped, is `RUN`'s.
 
