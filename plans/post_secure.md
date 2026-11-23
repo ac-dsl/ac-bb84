@@ -470,3 +470,17 @@ Next:
 1. Equate Bob's `Start` runs through `run_hom` on both sides and `probeB_code`.
 2. The frame assembly, then the other ports the same way (Alice's ports through `Xa` directly).
 3. Prune the Route A lemmas once they are superseded.
+
+### The frame for an honest port (design, 2026-11-23)
+
+After a run, the copies' state is a mixture, not written values, so `hRun` cannot be pushed through pointwise. The
+generic fix:
+- **Encode the results.** Each continuation writes its results into registers: `run R (c.toProg (ret ∘ f ∘ e))` =
+  the run writing `e a`, then `readE f`, whiskered.
+- **Extensionality by pinches.** A map out of `X ⊗ ctx (regs Ts ++ᶜ qf)` that absorbs every pinch of the fields is
+  determined by its values on written fields (`pinS_ext` + absorption). `readE`-defined maps absorb pinches
+  (`pinS_readE`).
+- **Factoring.** Each side's post-map factors through its simulation's state map: `post = (B ◁ H.h) ≫ post'`, by
+  extensionality. Then `run_hom` and `run_withRight` turn the run into `F1`'s run with a written bystander.
+- **Comparison.** The two `post'` (with their bystander points) are compared on written values. That is `projRun`
+  arithmetic.
