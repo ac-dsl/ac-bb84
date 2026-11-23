@@ -3,7 +3,7 @@
 
 Both systems' steps are code run against the same copies (`F1`), with state that does not take part: KEY's fields on
 the eager run's side, Alice's converter on the real one's. Running through a converter that only passes a port on is
-running against the system beneath, its state carried alongside (`run_attach_carry`), so each port of the comparison
+running against the system beneath, its state carried alongside (`run_carry`), so each port of the comparison
 is an equation of code (the simulator's block against the party's handler).
 -/
 import ACBB84.Proofs.PostRunHom
@@ -17,42 +17,178 @@ namespace ACLang
 variable {C : Type u} [Category.{v} C] [MonoidalCategory C] [SymmetricCategory C]
 variable {P : Interface C}
 
-/-- A step passed through a converter is the step with the converter's state braided out. -/
-theorem pass_braid {In Out T S : C} (st : In ⊗ S ⟶ Out ⊗ S) :
-    (α_ In T S).inv ≫ ((β_ In T).hom ▷ S) ≫ (α_ T In S).hom ≫ (T ◁ st) ≫ (α_ T Out S).inv ≫
-      ((β_ Out T).inv ▷ S) ≫ (α_ Out T S).hom ≫ (Out ◁ (β_ T S).hom) =
-    (In ◁ (β_ T S).hom) ≫ (α_ In S T).inv ≫ (st ▷ T) ≫ (α_ Out S T).hom := by
-  rw [whiskerLeft_eq_braiding T st]
-  simp only [BraidedCategory.braiding_tensor_right_hom, ← SymmetricCategory.braiding_swap_eq_inv_braiding,
-    Category.assoc]
-  rw [Iso.hom_inv_id_assoc, ← comp_whiskerRight_assoc, SymmetricCategory.symmetry, id_whiskerRight,
-    Category.id_comp, Iso.inv_hom_id_assoc]
-  congr 3
-  rw [BraidedCategory.braiding_tensor_left_hom]
-  simp only [Category.assoc, ← comp_whiskerRight_assoc, SymmetricCategory.symmetry, id_whiskerRight,
-    Category.id_comp]
-  rw [Iso.hom_inv_id_assoc, ← comp_whiskerRight_assoc, SymmetricCategory.symmetry, id_whiskerRight,
-    Category.id_comp, Iso.inv_hom_id_assoc, ← MonoidalCategory.whiskerLeft_comp, SymmetricCategory.symmetry,
-    MonoidalCategory.whiskerLeft_id, Category.comp_id]
+/-- The right half's ports. -/
+@[reducible] def inrR (P P' : Interface C) : Relabel (P ⊕ᵢ P') P' := ⟨Sum.inr, fun _ => rfl, fun _ => rfl⟩
 
-/-- **A converter that only carries its state is the resource with that state beside it.** -/
-def carryIso (R : Resource P) (E : C) (e : 𝟙_ C ⟶ E) :
-    Resource.Iso (attach (Converter.carry P E e) R) (R.withRight E e) where
-  e := β_ E R.State
+/-- **Two resources side by side, seen on the right one's ports**: the right one, the left one's state beside. -/
+def parInrIso (R : Resource P) {P' : Interface C} (R' : Resource P') :
+    Resource.Iso ((AC.Resource.par R R').restrict (inrR P P')) (R'.withRight R.State R.init) where
+  e := Iso.refl _
   init := by
-    simp only [attach, Resource.withRight, Converter.carry, Category.assoc]
-    rw [whisker_exchange_assoc, BraidedCategory.braiding_naturality_right, braiding_tensorUnit_right]
-    monoidal
-  step i := by
-    simp only [attach, Resource.withRight, Converter.carry, run_pass, Category.assoc]
-    exact pass_braid (R.step i)
+    simp only [Resource.restrict_init, Resource.par, Resource.withRight, Iso.refl_hom, tensorHom_def']
+    exact Category.comp_id (obj := C) _
+  step j := by
+    simp only [Resource.restrict_step, Resource.par, Resource.withRight, Iso.refl_hom, eqToHom_refl, id_whiskerRight,
+      Category.id_comp]
+    simp
 
-/-- **Running through a converter that only carries its state** is running against the resource, the state beside. -/
-theorem run_attach_carry (R : Resource P) (E : C) (e : 𝟙_ C ⟶ E) {A B : C} (p : Prog P A B) :
-    run (attach (Converter.carry P E e) R) p ≫ (B ◁ (β_ E R.State).hom) =
-      (A ◁ (β_ E R.State).hom) ≫ (α_ A R.State E).inv ≫ (run R p ▷ E) ≫ (α_ B R.State E).hom := by
-  have h := run_hom (carryIso R E e).toHom p
-  rw [run_withRight] at h
-  exact h
+/-- **A bystander beside a resource, restricted**: the restricted resource, the bystander beside. -/
+def withRightRestrictIso (R : Resource P) (E : C) (e : 𝟙_ C ⟶ E) {Q : Interface C} (m : Relabel P Q) :
+    Resource.Iso ((R.withRight E e).restrict m) ((R.restrict m).withRight E e) where
+  e := Iso.refl _
+  init := by simp
+  step j := by
+    simp only [Resource.restrict_step, Resource.withRight, Iso.refl_hom, Category.assoc]
+    erw [MonoidalCategory.whiskerLeft_id, MonoidalCategory.whiskerLeft_id, Category.comp_id, Category.id_comp]
+    rw [associator_inv_naturality_left_assoc, ← associator_naturality_left]
+    erw [comp_whiskerRight, comp_whiskerRight]
+    simp only [Category.assoc]
+    rfl
+
+/-- A system on a sum, seen on its right ports, is the system restricted to them. -/
+def rightIso [Model C] [Classical C] {A I : QIface C} (X : WRes (A.sum I)) :
+    Resource.Iso X.right.res (X.res.restrict (P := (A.sum I).iface) ⟨Sum.inr, fun _ => rfl, fun _ => rfl⟩) where
+  e := Iso.refl _
+  init := by simp
+  step j := by simp
+
+/-- A relabelled system is the system restricted. -/
+def relabelIso [Model C] [Classical C] {I J : QIface C} (X : WRes I) (m : QRelabel I J) :
+    Resource.Iso (X.relabel m).res (X.res.restrict m.toRelabel) where
+  e := Iso.refl _
+  init := by simp
+  step j := by simp
+
+/-- A system on a sum, seen on its left ports, is the system restricted to them. -/
+def leftIso [Model C] [Classical C] {A I : QIface C} (X : WRes (A.sum I)) :
+    Resource.Iso X.left.res (X.res.restrict (P := (A.sum I).iface) ⟨Sum.inl, fun _ => rfl, fun _ => rfl⟩) where
+  e := Iso.refl _
+  init := by simp
+  step j := by simp
+
+/-- The right half, as a restriction. -/
+def restrictRIso {P' : Interface C} (R : Resource (P ⊕ᵢ P')) : Resource.Iso (R.restrict (inrR P P')) R.restrictR where
+  e := Iso.refl _
+  init := by simp
+  step j := by simp
+
+/-- **A bystander beside isomorphic resources.** -/
+def withRightIso {R S : Resource P} (h : Resource.Iso R S) (E : C) (e : 𝟙_ C ⟶ E) :
+    Resource.Iso (R.withRight E e) (S.withRight E e) where
+  e := whiskerRightIso h.e E
+  init := by
+    simp only [Resource.withRight, whiskerRightIso_hom, Category.assoc, ← comp_whiskerRight, h.init]
+  step j := by
+    simp only [Resource.withRight, whiskerRightIso_hom, Category.assoc]
+    rw [← associator_naturality_middle, ← comp_whiskerRight_assoc, h.step, comp_whiskerRight_assoc,
+      associator_inv_naturality_middle_assoc]
 
 end ACLang
+
+namespace ACBB84
+
+variable {n m k ℓ t : ℕ}
+
+variable (n m k ℓ t) in
+/-- Bob's faces, among the simulator's ports. -/
+noncomputable def bobInSIc : Relabel (SIc n m k ℓ t) ((QMEAS.B n).iface ⊕ᵢ
+    ((AUTH.B (AliceMsg n m k ℓ t)).iface ⊕ᵢ ((AUTHR.B (BobMsg n)).iface ⊕ᵢ (AUTHR.B Bool).iface))) where
+  f
+    | .inl q => .inr (.inl (.inl (.inr q)))
+    | .inr (.inl r) => .inr (.inl (.inr (.inl (.inr r))))
+    | .inr (.inr (.inl s)) => .inr (.inl (.inr (.inr (.inl (.inr s)))))
+    | .inr (.inr (.inr s)) => .inr (.inl (.inr (.inr (.inr (.inr s)))))
+  hIn j := by rcases j with _ | _ | _ | _ <;> rfl
+  hOut j := by rcases j with _ | _ | _ | _ <;> rfl
+
+variable (n m k ℓ t) in
+/-- Bob's faces, among the copies' ports. -/
+noncomputable def bobInF1 : Relabel (OR n m k ℓ t).iface ((QMEAS.B n).iface ⊕ᵢ
+    ((AUTH.B (AliceMsg n m k ℓ t)).iface ⊕ᵢ ((AUTHR.B (BobMsg n)).iface ⊕ᵢ (AUTHR.B Bool).iface))) where
+  f
+    | .inl q => .inl (.inl (.inr q))
+    | .inr (.inl r) => .inr (.inl (.inl (.inr r)))
+    | .inr (.inr (.inl s)) => .inr (.inr (.inl (.inl (.inr s))))
+    | .inr (.inr (.inr s)) => .inr (.inr (.inr (.inl (.inr s))))
+  hIn j := by rcases j with _ | _ | _ | _ <;> rfl
+  hOut j := by rcases j with _ | _ | _ | _ <;> rfl
+
+variable (n m k ℓ t) in
+/-- KEY's and the copies' fields, split: the copies' state, KEY's beside. -/
+noncomputable def hK : ctx (regs (PK n m k ℓ t).Ts ++ᶜ (PK n m k ℓ t).qf) ⟶
+    ctx (regs (F1 n m k ℓ t).Ts ++ᶜ (F1 n m k ℓ t).qf) ⊗ ctx (regs (XK ℓ).Ts ++ᶜ (XK ℓ).qf) :=
+  (HK n m k ℓ t).h
+
+/-- **On Bob's ports, the simulator's copies are the copies, KEY's state beside.** -/
+noncomputable def homE_bob : Resource.Hom (((Xs n m k ℓ t).right.res.restrict (σSI n m k ℓ t)).restrict
+      (bobInSIc n m k ℓ t))
+    (((F1 n m k ℓ t).res.restrict (bobInF1 n m k ℓ t)).withRight (XK ℓ).res.State (XK ℓ).res.init) := by
+  let mS := (σSI n m k ℓ t).comp (bobInSIc n m k ℓ t)
+  let inr' : Relabel ((KEY.H ℓ).sum (SIq n m k ℓ t)).iface (SIq n m k ℓ t).iface := ⟨Sum.inr, fun _ => rfl, fun _ => rfl⟩
+  let mE := (ρs n m k ℓ t).toRelabel.comp (inr'.comp mS)
+  let mU := (QIface.unsumRelabel (KEY.O ℓ) (OR n m k ℓ t)).comp mE
+  have hE : ∀ j, mU.f j = ((inrR _ _).comp (bobInF1 n m k ℓ t)).f j := by
+    intro j; rcases j with _ | _ | _ | _ <;> rfl
+  let h1 := (restrictRestrictIso (σSI n m k ℓ t) (bobInSIc n m k ℓ t) (Xs n m k ℓ t).right.res).toHom
+  let h2 := ((rightIso (Xs n m k ℓ t)).restrict mS).toHom
+  let h3 := (restrictRestrictIso inr' mS (Xs n m k ℓ t).res).toHom
+  let h4 := ((relabelIso (PK n m k ℓ t) (ρs n m k ℓ t)).restrict (inr'.comp mS)).toHom
+  let h5 := (restrictRestrictIso (ρs n m k ℓ t).toRelabel (inr'.comp mS) (PK n m k ℓ t).res).toHom
+  let h6 := (HK n m k ℓ t).restrict mE
+  let h6' := (restrictRestrictIso (QIface.unsumRelabel (KEY.O ℓ) (OR n m k ℓ t)) mE
+    (AC.Resource.par (XK ℓ).res (F1 n m k ℓ t).res)).toHom
+  let h7 := (restrictCongrIso mU ((inrR _ _).comp (bobInF1 n m k ℓ t)) hE
+    (AC.Resource.par (XK ℓ).res (F1 n m k ℓ t).res)).toHom
+  let h8 := (restrictRestrictIso (inrR _ _) (bobInF1 n m k ℓ t)
+    (AC.Resource.par (XK ℓ).res (F1 n m k ℓ t).res)).symm.toHom
+  let h9 := ((parInrIso (XK ℓ).res (F1 n m k ℓ t).res).restrict (bobInF1 n m k ℓ t)).toHom
+  let h10 := (withRightRestrictIso (F1 n m k ℓ t).res (XK ℓ).res.State (XK ℓ).res.init (bobInF1 n m k ℓ t)).toHom
+  exact h1.comp (h2.comp (h3.comp (h4.comp (h5.comp (h6.comp (h6'.comp (h7.comp (h8.comp (h9.comp h10)))))))))
+
+variable (n m k ℓ t) in
+/-- Bob's faces, among Alice's bystanders. -/
+@[reducible] noncomputable def bobInA := (QIface.sumRelabel (IB n m k ℓ t) (IE n m k ℓ t)).comp
+  ((⟨Sum.inl, fun _ => rfl, fun _ => rfl⟩ : Relabel ((IB n m k ℓ t).iface ⊕ᵢ (IE n m k ℓ t).iface) (IB n m k ℓ t).iface).comp
+    (sum4Relabel (QMEAS.B n) (AUTH.B (AliceMsg n m k ℓ t)) (AUTHR.B (BobMsg n)) (AUTHR.B Bool)))
+
+/-- **On Bob's ports, the real world's copies are the copies, Alice's state beside.** -/
+noncomputable def homR_bob : Resource.Hom ((Xb n m k ℓ t).left.res.restrict
+      (sum4Relabel (QMEAS.B n) (AUTH.B (AliceMsg n m k ℓ t)) (AUTHR.B (BobMsg n)) (AUTHR.B Bool)))
+    (((F1 n m k ℓ t).res.restrict (bobInF1 n m k ℓ t)).withRight (aliceY n m k ℓ t).conv.State
+      (aliceY n m k ℓ t).conv.init) := by
+  let s4 := sum4Relabel (QMEAS.B n) (AUTH.B (AliceMsg n m k ℓ t)) (AUTHR.B (BobMsg n)) (AUTHR.B Bool)
+  let inl' : Relabel ((IB n m k ℓ t).sum ((KEY.A ℓ).sum (IE n m k ℓ t))).iface (IB n m k ℓ t).iface :=
+    ⟨Sum.inl, fun _ => rfl, fun _ => rfl⟩
+  let mR := (ρb n m k ℓ t).toRelabel.comp (inl'.comp s4)
+  let A := (IB n m k ℓ t).sum (IE n m k ℓ t)
+  let X' := (Xa n m k ℓ t).res.restrict (QIface.sumRelabel (IA n m k ℓ t) A)
+  let α := (aliceY n m k ℓ t).conv
+  let mU := (QIface.unsumRelabel (KEY.A ℓ) A).comp mR
+  have hU : ∀ j, mU.f j = ((inrR _ _).comp (bobInA n m k ℓ t)).f j := by
+    intro j; rcases j with _ | _ | _ | _ <;> rfl
+  let mF := (ρa n m k ℓ t).toRelabel.comp ((QIface.sumRelabel (IA n m k ℓ t) A).comp
+    ((inrR _ _).comp (bobInA n m k ℓ t)))
+  have hF : ∀ j, mF.f j = (bobInF1 n m k ℓ t).f j := by
+    intro j; rcases j with _ | _ | _ | _ <;> rfl
+  -- the copies, on Bob's ports
+  let iF : Resource.Iso (X'.restrictR.restrict (bobInA n m k ℓ t)) ((F1 n m k ℓ t).res.restrict (bobInF1 n m k ℓ t)) :=
+    ((restrictRIso X').symm.restrict _).trans ((restrictRestrictIso _ _ _).trans
+      ((restrictRestrictIso _ _ _).trans (((relabelIso (F1 n m k ℓ t) (ρa n m k ℓ t)).restrict _).trans
+        ((restrictRestrictIso _ _ _).trans (restrictCongrIso mF _ hF _)))))
+  let h1 := ((leftIso (Xb n m k ℓ t)).restrict s4).toHom
+  let h2 := (restrictRestrictIso inl' s4 (Xb n m k ℓ t).res).toHom
+  let h3 := ((relabelIso (Fa n m k ℓ t) (ρb n m k ℓ t)).restrict (inl'.comp s4)).toHom
+  let h4 := (restrictRestrictIso (ρb n m k ℓ t).toRelabel (inl'.comp s4) (Fa n m k ℓ t).res).toHom
+  let h5 := (Ha n m k ℓ t).restrict mR
+  let h6 := (restrictRestrictIso (QIface.unsumRelabel (KEY.A ℓ) A) mR (attach (α.parL A.iface) X')).toHom
+  let h7 := (restrictCongrIso mU ((inrR _ _).comp (bobInA n m k ℓ t)) hU (attach (α.parL A.iface) X')).toHom
+  let h8 := (restrictRestrictIso (inrR _ _) (bobInA n m k ℓ t) (attach (α.parL A.iface) X')).symm.toHom
+  let h9 := ((restrictRIso (attach (α.parL A.iface) X')).restrict (bobInA n m k ℓ t)).toHom
+  let h10 := ((parLRestrictR (α := α) X').restrict (bobInA n m k ℓ t)).toHom
+  let h11 := ((carryIso X'.restrictR α.State α.init).restrict (bobInA n m k ℓ t)).toHom
+  let h12 := (withRightRestrictIso X'.restrictR α.State α.init (bobInA n m k ℓ t)).toHom
+  let h13 := (withRightIso iF α.State α.init).toHom
+  exact h1.comp (h2.comp (h3.comp (h4.comp (h5.comp (h6.comp (h7.comp (h8.comp (h9.comp (h10.comp
+    (h11.comp (h12.comp h13)))))))))))
+
+end ACBB84
