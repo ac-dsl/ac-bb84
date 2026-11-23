@@ -195,4 +195,13 @@ theorem eager_obs (D : Converter ((KEY.H ℓ).sum (IE n m k ℓ t)).iface Interf
     (attach D (Fs n m k ℓ t).res).obs = (attach D (RUNe n m k ℓ t)).obs :=
   (eagerHom n m k ℓ t).obs_eq D
 
+/-- **The ideal world and the eager run, seen through the world's ports, are indistinguishable.** -/
+theorem ideal_eager_obs (D : Converter
+      ((KEY.H ℓ).iface ⊕ᵢ ER n m k ℓ t) Interface.verdict) :
+    (attach D ((KEY ℓ).comp (Converter.parR (KEY.H ℓ).iface (σS n m k ℓ t))).toRes).obs =
+      (attach D (((RUNe n m k ℓ t).restrict (μs n m k ℓ t)).restrict
+        ((Relabel.id (KEY.H ℓ).iface).sum (eR n m k ℓ t)))).obs :=
+  ((idealHom n m k ℓ t).under D).obs_eq.symm.trans
+    ((((eagerHom n m k ℓ t).restrict (μs n m k ℓ t)).restrict _).obs_eq D)
+
 end ACBB84
