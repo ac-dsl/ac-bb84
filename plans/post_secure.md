@@ -390,4 +390,18 @@ KEY; the real world keeps Alice's and Bob's converters' fields and releases keys
 - **Next**: `RUNe` as a `WRes` (its fields are `Fs`'s), the normaliser and projection, then per port: `RUN`'s step from
   written fields as a Lean value, by the `Known` lifting on `Xa`/`Xb` (Alice's and Bob's handlers against the copies:
   the catch-up blocks' steps plus the channels' `Receive`s), against `RUNe`'s (`Interp`/`CU`).
+- **Done**: `Known.besideW_inr` (`Proofs/PostRunKnown.lean`): a known step of the system beneath a converter `besideW`,
+  at a port it passes on.
+- **Per-port analysis for `RUNe → RUN ideal`** (from normal written fields):
+  - Eve's ports: `RUNe`'s step is the simulator's action (the copies' step at that port plus mirror bookkeeping,
+    `ToAlice`/`ToBob` at the deliveries), then the catch-up. The catch-up is KEY's `Look` alone: every `newX` is
+    false, since the last catch-up cleared it and Eve's ports do not set it. So `CU` with all flags false is `det`
+    (`CU_none`). `RUN`'s step is the copies' step, carried through Bob and Alice (`Known.besideW_inr`, relabels).
+    Equal after the projection, provided the mirrors and `forX` stay normal.
+  - Honest ports: `RUNe` is KEY's step (one flag set), then the catch-up runs exactly that block (`CU_sA`, …);
+    `RUN` is Alice's or Bob's handler. Both are read through `eval_stackHandle_run` (Bob at `Fb`'s `inl`; Alice
+    carried through Bob to `Fa`'s `inl`). `Get`s also need the channels' `Receive` steps (new resource-level `Known`
+    lemmas, as `sendA_step`), and the key: KEY's `forX`/`key` against `κIdeal`.
+  - The copies: `Xs` (KEY beside `F1`) on one side, `Xa = F1.relabel ρa` on the other; the same `F1` steps
+    (`HF1`/`HF2` lifts), so the projection on the copies is the identity up to the KEY part.
 
