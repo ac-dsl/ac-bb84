@@ -90,6 +90,26 @@ theorem run_toProg_rename [Model C] [Classical C] {Q : Interface C} (R : Resourc
   rw [show (fun a => Prog.ret (P := P) (f a)) = fun a => (Prog.ret (P := Q) (f a)).rename m from rfl,
     QCode.toProg_rename, run_rename]
 
+/-- **Maps that absorb a pinch of every field are equal if equal on every value of the fields written.** -/
+theorem ext_written [Model C] [Classical C] (qf : List C) (X : C) {D : C} (Ts : List (RegTy C))
+    (A B : X ⊗ ctx (regs Ts ++ᶜ qf) ⟶ D) (hA : (X ◁ pinS qf (allOf Ts) Ts) ≫ A = A)
+    (hB : (X ◁ pinS qf (allOf Ts) Ts) ≫ B = B)
+    (h : ∀ v, (X ◁ writeAll [] qf Ts v) ≫ A = (X ◁ writeAll [] qf Ts v) ≫ B) : A = B := by
+  rw [← hA, ← hB]
+  exact pinS_ext qf X Ts A B h
+
+/-- **A continuation's results, written into registers**: the run writing them, then the continuation read off. -/
+theorem run_toProg_enc [Model C] [Classical C] (R : Resource P) {Γ Δ : List C} {α : Type} {B : C}
+    (As : List (RegTy C)) (c : QCode P Γ Δ α) (e : α → Vals As) (F : Vals As → (ctx Δ ⟶ B)) :
+    run R (c.toProg fun a => .ret (F (e a))) =
+      run R (c.toProg fun a => .ret (writeAll [] Δ As (e a))) ≫ (readE Δ As F ▷ R.State) := by
+  have h : (fun a => Prog.ret (P := P) (F (e a))) =
+      fun a => (Prog.ret (writeAll [] Δ As (e a))).comp (Prog.ret (readE Δ As F)) := by
+    funext a
+    simp only [Prog.comp, Prog.precomp, writeAll_readE]
+  rw [h, QCode.toProg_comp, run_comp]
+  rfl
+
 end ACLang
 
 namespace ACBB84
