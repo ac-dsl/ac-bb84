@@ -423,4 +423,17 @@ KEY; the real world keeps Alice's and Bob's converters' fields and releases keys
      (on `Xb`), through the map of states (both carry QMEAS's measuring code past the other copies' fields).
   3. The map `h` (projection, the quantum fields `[] ++ F1.qf` on both sides), the normaliser on `RUNe`'s fields;
      `step_I` and `step` at the 13 ports, from the values above and `RUNe`'s (`honest_*` semantics, `CU`), `init`.
+- **Better route for the per-port comparison (2026-11-23), to try before more value semantics.**
+  - Both sides' steps are code run against the same copies `F1`, with inert extra state: KEY's fields on `RUNe`'s
+    side (`HK`, `Hs`), Alice's converter on `RUN`'s (`Ha`, `run_pass`).
+  - Through those `Hom`s, `run` commutes with the state maps (a `Hom`'s run lemma). So:
+    - a `RUNe` honest step (KEY's step, then the catch-up `Look` + blocks run against `Xs.right`) becomes the block
+      code run against `F1`;
+    - the `RUN` step (the handler run against `Xb.left`/`Xa.left`) becomes the handler code run against `F1`.
+  - The comparison is then **equality of QCode**: `blkB` against Bob's `Start` handler, `blkA` against Alice's `Start`,
+    up to the fields' projection, by unfolding and `split_ifs`. The sim's blocks were written to mirror the handlers.
+  - No measurement bridge (`measC` against `measCb`) is needed: the measurement is the same question to the same
+    `F1`.
+  - `Get` ports also read the channels (`Receive`) and the key, which the blocks don't: there, compare KEY's answer
+    (`keyOut`/`forX`) with the source's (`κIdeal`), and the `Receive`s are steps of `F1` leaving it unchanged.
 
