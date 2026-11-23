@@ -226,25 +226,27 @@ def setB (v : SF n m k ℓ t) (b : Vals (post.bob.Fields n)) : SF n m k ℓ t :=
 
 /-- **Bob's `Start`, as code, is the simulator's block `blkB`**, his fields read off the mirror and written back. -/
 theorem blkB_handle (x θ : BB84.Bits n) (π : TestSet m k) (pa : Seed m ℓ) (au : Seed m t) (θ' y : BB84.Bits n)
-    (aS bD an aD jd tA tB : Bool) :
-    blkB n m k ℓ t post_secure.sim.QFields true (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ()) =
-      ((post.bob.handle_B_Start n m k ℓ t ⟨⟩ (θ', y, false, jd, ())).rename (bobInSIc n m k ℓ t)).bind
-        fun r => .done (setB (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ()) r.2) := by
+    (aS ms bD an aD jd tA tB : Bool) :
+    blkB n m k ℓ t post_secure.sim.QFields true (x, θ, π, pa, au, θ', y, aS, ms, bD, an, aD, jd, tA, tB, ()) =
+      ((post.bob.handle_B_Start n m k ℓ t ⟨⟩ (θ', y, ms, jd, ())).rename (bobInSIc n m k ℓ t)).bind
+        fun r => .done (setB (x, θ, π, pa, au, θ', y, aS, ms, bD, an, aD, jd, tA, tB, ()) r.2) := by
   unfold post.bob.handle_B_Start
-  simp only [blkB, Bool.not_false, Bool.and_self, ite_true]
-  congr 1
-  funext ⟨o, _⟩
-  cases o <;> rfl
+  cases ms
+  · simp only [blkB, Bool.not_false, Bool.and_self, ite_true]
+    congr 1
+    funext ⟨o, _⟩
+    cases o <;> rfl
+  · rfl
 
 /-- **The ideal run of `blkB`** is Bob's `Start` handler run against the simulator's copies on his ports. -/
 theorem runE_blkB {B : QSys} (x θ : BB84.Bits n) (π : TestSet m k) (pa : Seed m ℓ) (au : Seed m t)
-    (θ' y : BB84.Bits n) (aS bD an aD jd tA tB : Bool) (f : SF n m k ℓ t → (ctx ([] ++ᶜ post_secure.sim.QFields) ⟶ B)) :
+    (θ' y : BB84.Bits n) (aS ms bD an aD jd tA tB : Bool) (f : SF n m k ℓ t → (ctx ([] ++ᶜ post_secure.sim.QFields) ⟶ B)) :
     run (Xs n m k ℓ t).right.res
-        (((blkB n m k ℓ t post_secure.sim.QFields true (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ())).rename
+        (((blkB n m k ℓ t post_secure.sim.QFields true (x, θ, π, pa, au, θ', y, aS, ms, bD, an, aD, jd, tA, tB, ())).rename
           (σSI n m k ℓ t)).toProg fun v' => .ret (f v')) =
       run (((Xs n m k ℓ t).right.res.restrict (σSI n m k ℓ t)).restrict (bobInSIc n m k ℓ t))
-        ((post.bob.handle_B_Start n m k ℓ t ⟨⟩ (θ', y, false, jd, ())).toProg fun r =>
-          .ret (f (setB (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ()) r.2))) := by
+        ((post.bob.handle_B_Start n m k ℓ t ⟨⟩ (θ', y, ms, jd, ())).toProg fun r =>
+          .ret (f (setB (x, θ, π, pa, au, θ', y, aS, ms, bD, an, aD, jd, tA, tB, ()) r.2))) := by
   rw [blkB_handle, QCode.rename_bind, QCode.toProg_bind]
   exact (run_toProg_rename _ _ _ _).trans (run_toProg_rename _ _ _ _)
 
@@ -265,18 +267,18 @@ set_option maxRecDepth 20000 in
 /-- **The catch-up after Bob's `Start`** (KEY shows only his flag): his handler run against the simulator's copies on
 his ports, the mirror updated. -/
 theorem kC_startB (x θ : BB84.Bits n) (π : TestSet m k) (pa : Seed m ℓ) (au : Seed m t) (θ' y : BB84.Bits n)
-    (aS bD an aD jd tA tB : Bool) (vv vb va vq) (key : BB84.Bits ℓ) (sA sB : Bool) (fA fB) :
+    (aS ms bD an aD jd tA tB : Bool) (vv vb va vq) (key : BB84.Bits ℓ) (sA sB : Bool) (fA fB) :
     kC n m k ℓ t (Vals.append (post_secure.sim.Fields n m k ℓ t) (Xs n m k ℓ t).Ts
-        (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ())
+        (x, θ, π, pa, au, θ', y, aS, ms, bD, an, aD, jd, tA, tB, ())
         (xsOf n m k ℓ t vv vb va vq (key, sA, sB, fA, fB, false, false, true, false, ()))) =
       (join Γs (Xs n m k ℓ t).qf).inv ≫
         ((ctx Γs ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (xsOf n m k ℓ t vv vb va vq (lookOut ℓ (key, sA, sB, fA, fB, false, false, true, false, ())).2)) ≫
           run (((Xs n m k ℓ t).right.res.restrict (σSI n m k ℓ t)).restrict (bobInSIc n m k ℓ t))
-            ((post.bob.handle_B_Start n m k ℓ t ⟨⟩ (θ', y, false, jd, ())).toProg fun r =>
+            ((post.bob.handle_B_Start n m k ℓ t ⟨⟩ (θ', y, ms, jd, ())).toProg fun r =>
               .ret (writeAll [] post_secure.sim.QFields (post_secure.sim.Fields n m k ℓ t)
-                (setB (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ()) r.2)))) ≫
+                (setB (x, θ, π, pa, au, θ', y, aS, ms, bD, an, aD, jd, tA, tB, ()) r.2)))) ≫
         gJoin (post_secure.sim.Fields n m k ℓ t) post_secure.sim.QFields (Xs n m k ℓ t).Ts (Xs n m k ℓ t).qf := by
-  show (((((lookCatch n m k ℓ t (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ())).rename (σSI n m k ℓ t)).interpW (Xs n m k ℓ t).right.Ts (Xs n m k ℓ t).right.qf
+  show (((((lookCatch n m k ℓ t (x, θ, π, pa, au, θ', y, aS, ms, bD, an, aD, jd, tA, tB, ())).rename (σSI n m k ℓ t)).interpW (Xs n m k ℓ t).right.Ts (Xs n m k ℓ t).right.qf
     (pcXs n m k ℓ t).right (xsOf n m k ℓ t vv vb va vq (key, sA, sB, fA, fB, false, false, true, false, ()))).bind fun r =>
       .done (Vals.append (post_secure.sim.Fields n m k ℓ t) (Xs n m k ℓ t).Ts r.1 r.2)).toProg
         fun u' => .ret (writeAll [] (post_secure.sim.QFields ++ᶜ (Xs n m k ℓ t).qf)
@@ -286,7 +288,7 @@ theorem kC_startB (x θ : BB84.Bits n) (π : TestSet m k) (pa : Seed m ℓ) (au 
   rw [lookCatch_rename]
   refine (run_askQ_of_known _ _ _ _ _ _ _ _ _ _ _ _ (by rename_cast) (by rename_cast)
     (look_stepX vv vb va vq _)).trans ?_
-  show _ ≫ run _ (((catchK n m k ℓ t false false true false (x, θ, π, pa, au, θ', y, aS, false, bD, an, aD, jd, tA, tB, ())
+  show _ ≫ run _ (((catchK n m k ℓ t false false true false (x, θ, π, pa, au, θ', y, aS, ms, bD, an, aD, jd, tA, tB, ())
     .done).rename (σSI n m k ℓ t)).toProg _) = _
   rw [catchK_startB, runE_blkB]
   rfl
