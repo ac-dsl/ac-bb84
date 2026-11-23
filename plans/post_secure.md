@@ -383,4 +383,11 @@ KEY; the real world keeps Alice's and Bob's converters' fields and releases keys
 - Semantic check (2026-11-23), real converters against KEY and the catch-up, port by port: no mismatch found. Alice's
   answer and Bob's verdict follow `newGetX` and the copies' flags; `forA` is set at `vb.Deliver` exactly when the
   real verdict would be delivered; AUTH/AUTHR are authenticated, so the delivered `θb` is Bob's `θ'`.
+- **Done (2026-11-23)**: `Proofs/PostRunK.lean`: `PortCode.withField` (one field in front, answers post-processed from
+  it and the fields after), `withField_drop` (a dead field dropped: a `Hom`), `RUN κ` on the real fused system `Fb`
+  with the key drawn first (`initK`, `sample` then `ins`; `initK_drop` by `sample_const`), `κReal`, `κIdeal`,
+  `runRealHom : RUN κReal ⟶ Fb`.
+- **Next**: `RUNe` as a `WRes` (its fields are `Fs`'s), the normaliser and projection, then per port: `RUN`'s step from
+  written fields as a Lean value, by the `Known` lifting on `Xa`/`Xb` (Alice's and Bob's handlers against the copies:
+  the catch-up blocks' steps plus the channels' `Receive`s), against `RUNe`'s (`Interp`/`CU`).
 
