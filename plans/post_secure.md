@@ -347,4 +347,21 @@ Kept the fused route (`Fs`, `Cm`, `EveWritten`): `hom_of_written` absorbs pinche
   needs `eager_obs` under those restrictions: a `HomOn.restrict`, or `attach` of a restriction as a relabelled
   distinguisher), then `RUNe` against `RUN ideal` (the real protocol's shape, `PostReal`'s fused system with the ideal
   key source).
+- **Done (2026-11-23)**: `HomOn.restrict` (ac-helpers `Core/HomOn`); `ideal_eager_obs`: the ideal world and the eager
+  run, through the world's ports, are indistinguishable.
+
+## S1, last part: the eager run in the real protocol's shape (design, 2026-11-23)
+
+`RUNe` and the real world are both eager (Alice and Bob act at their own port calls); they differ in
+representation: `RUNe` keeps KEY's fields, the simulator's mirror of Alice's and Bob's fields, and releases keys from
+KEY; the real world keeps Alice's and Bob's converters' fields and releases keys they compute.
+- `RUN κ` (real shape): Alice's and Bob's converters with their key outputs taken from a key source `κ` (`real`: their
+  own `aliceKey`/`bobFinish`; `ideal`: one key drawn at the start, `Some key` exactly when the real one is `Some`;
+  `mid`: Bob's is Alice's). Built as a second post-processing protocol over the same resources plus a key-source
+  resource, fused by `PostReal`'s machinery, so `RUN real` is the real world itself (`realHom`).
+- `RUNe ≈ RUN ideal`: a re-representation, deterministic on fields: the simulator's fields are Alice's and Bob's
+  (`x θ π pa au aliceSent answered`, `θ' y measured judged`), the copies are the copies, KEY's key is the source's.
+  KEY's other fields (`startedX`, `forX`, `newX`) and the simulator's mirrors (`baDone`, `abDone`, `toAlice`, `toBob`)
+  are functions of these on reachable states (after the catch-up `newX` are false; `forA` is the delivered verdict
+  …): a `HomOn` with a normaliser forcing them, or a `Hom` from `RUN ideal` reconstructing them.
 
