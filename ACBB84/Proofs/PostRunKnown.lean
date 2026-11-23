@@ -199,5 +199,42 @@ theorem vbSend_stepXb (y : Vals (aliceY n m k ℓ t).Ts) (vv vb va vq) (msg : Bo
   refine Known.parW_inr _ _ _ _ _ (H3 n) rfl _ ?_
   exact sendB_step _ vv msg
 
+/-! ### Alice's and Bob's steps, from the fields written -/
+
+/-- Alice's step on her fused layer at `Start`: her handler run against the copies. -/
+theorem faStep_Start (y : Vals (aliceY n m k ℓ t).Ts) (xs : Vals (Xa n m k ℓ t).Ts) :
+    (((KEY.A ℓ).sum ((IB n m k ℓ t).sum (IE n m k ℓ t))).iface.In (.inl .Start) ◁
+      writeAll [] (Fa n m k ℓ t).qf (Fa n m k ℓ t).Ts (Vals.append _ _ y xs)) ≫ (Fa n m k ℓ t).res.step (.inl .Start) =
+    (assocJoin (regs []) [] (Fa n m k ℓ t).qf).hom ≫
+      eqToHom (congrArg ctx (capp_assoc [] (aliceY n m k ℓ t).qf (Xa n m k ℓ t).qf).symm) ≫
+      (join ([] ++ᶜ (aliceY n m k ℓ t).qf) (Xa n m k ℓ t).qf).inv ≫
+        ((ctx ([] ++ᶜ (aliceY n m k ℓ t).qf) ◁ writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts xs) ≫
+          run (Xa n m k ℓ t).left.res (((aliceY n m k ℓ t).handle .Start ⟨⟩ y).toProg fun r =>
+            .ret (QCode.finishH [] (aliceY n m k ℓ t).qf (aliceY n m k ℓ t).Ts ((KEY.A ℓ).A .Start) r.1 r.2))) ≫
+        (α_ _ _ _).hom ≫ (_ ◁ gJoin (aliceY n m k ℓ t).Ts (aliceY n m k ℓ t).qf (Xa n m k ℓ t).Ts (Xa n m k ℓ t).qf) := by
+  have h1 : (Fa n m k ℓ t).StepIs (besidePC (Xa n m k ℓ t) (pcXa n m k ℓ t) (aliceY n m k ℓ t)) :=
+    WRes.ofCode_stepIs _ _ _ _
+  rw [h1 (.inl .Start)]
+  exact congrArg (_ ≫ ·) (eval_stackHandle_run (Xa n m k ℓ t).left (pcXa n m k ℓ t).left
+    (WRes.stepIs_left _ _ (Xa_stepIs n m k ℓ t)) (aliceY n m k ℓ t) .Start ⟨⟩ y xs)
+
+/-- Alice's step on her fused layer at `Get`: her handler run against the copies. -/
+theorem faStep_Get (y : Vals (aliceY n m k ℓ t).Ts) (xs : Vals (Xa n m k ℓ t).Ts) :
+    (((KEY.A ℓ).sum ((IB n m k ℓ t).sum (IE n m k ℓ t))).iface.In (.inl .Get) ◁
+      writeAll [] (Fa n m k ℓ t).qf (Fa n m k ℓ t).Ts (Vals.append _ _ y xs)) ≫ (Fa n m k ℓ t).res.step (.inl .Get) =
+    (assocJoin (regs []) [] (Fa n m k ℓ t).qf).hom ≫
+      eqToHom (congrArg ctx (capp_assoc [] (aliceY n m k ℓ t).qf (Xa n m k ℓ t).qf).symm) ≫
+      (join ([] ++ᶜ (aliceY n m k ℓ t).qf) (Xa n m k ℓ t).qf).inv ≫
+        ((ctx ([] ++ᶜ (aliceY n m k ℓ t).qf) ◁ writeAll [] (Xa n m k ℓ t).qf (Xa n m k ℓ t).Ts xs) ≫
+          run (Xa n m k ℓ t).left.res (((aliceY n m k ℓ t).handle .Get ⟨⟩ y).toProg fun r =>
+            .ret (QCode.finishH [] (aliceY n m k ℓ t).qf (aliceY n m k ℓ t).Ts ((KEY.A ℓ).A .Get) r.1 r.2))) ≫
+        (α_ _ _ _).hom ≫ (_ ◁ gJoin (aliceY n m k ℓ t).Ts (aliceY n m k ℓ t).qf (Xa n m k ℓ t).Ts (Xa n m k ℓ t).qf) := by
+  have h1 : (Fa n m k ℓ t).StepIs (besidePC (Xa n m k ℓ t) (pcXa n m k ℓ t) (aliceY n m k ℓ t)) :=
+    WRes.ofCode_stepIs _ _ _ _
+  rw [h1 (.inl .Get)]
+  exact congrArg (_ ≫ ·) (eval_stackHandle_run (Xa n m k ℓ t).left (pcXa n m k ℓ t).left
+    (WRes.stepIs_left _ _ (Xa_stepIs n m k ℓ t)) (aliceY n m k ℓ t) .Get ⟨⟩ y xs)
+
+
 end ACBB84
 

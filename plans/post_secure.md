@@ -404,4 +404,12 @@ KEY; the real world keeps Alice's and Bob's converters' fields and releases keys
     lemmas, as `sendA_step`), and the key: KEY's `forX`/`key` against `κIdeal`.
   - The copies: `Xs` (KEY beside `F1`) on one side, `Xa = F1.relabel ρa` on the other; the same `F1` steps
     (`HF1`/`HF2` lifts), so the projection on the copies is the identity up to the KEY part.
+- **Done (2026-11-23)**: `PostRunKnown`: `recvA_step`/`recvB_step` (the channels' `Receive`), the copies' steps as Alice
+  asks them on `Xa` (`prep/abSend/baRecv/vbRecv_stepXa`) and as Bob asks them on `Xb` (`measNone/abRecv/baSend/
+  vbSend_stepXb`, through `Known.besideW_inr` with `Ha`), `faStep_Start`/`faStep_Get` (Alice's step on `Fa` from
+  written fields: her handler run against `Xa.left`, `eval_stackHandle_run`).
+- **Next**: Alice's handlers as `Known` steps of `Fa` (Start: prepare unless sent; Get: `ba.Receive`, answer unless
+  answered, `vb.Receive`, `aliceKey`), lifted to `Fb` (`Known.besideW_inr` with `Hb`, relabel `ρb`); Bob's Get as
+  a `Known` step of `Fb`; Bob's Start as a branch (`meas_stepXb`, like `meas_stepX`: `Xb`'s code at the measure
+  port is the measuring code with the fields carried); then the per-port `HomOn` obligations.
 
