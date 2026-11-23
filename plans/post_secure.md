@@ -412,4 +412,15 @@ KEY; the real world keeps Alice's and Bob's converters' fields and releases keys
   answered, `vb.Receive`, `aliceKey`), lifted to `Fb` (`Known.besideW_inr` with `Hb`, relabel `ρb`); Bob's Get as
   a `Known` step of `Fb`; Bob's Start as a branch (`meas_stepXb`, like `meas_stepX`: `Xb`'s code at the measure
   port is the measuring code with the fields carried); then the per-port `HomOn` obligations.
+- **Done (2026-11-23)**: `PostRunSem`: Alice's `Start`/`Get` as values (`aliceStart_run`/`aliceGet_run`, `aStart`,
+  `aGetY`/`aGetVa`/`aGetOut`), as `Known` steps of `Fa` and of `Fb` (`*_knownF`); Bob's `Get` (`bobGet_run`,
+  `bobGet_known`); Bob's measurement on his layer (`measCb`, `meas_codeXb`, `meas_stepXb`). The bridge from a
+  handler's run to a `Known` step of the fused layer: `fa_known_*`/`fb_known_*` (`finishH_gJoin`,
+  `eqToHom_leafFinW`, `finishH_known`).
+- **Remaining for `RUNe → RUN ideal`**:
+  1. Bob's `Start` on `Fb` as a branch (`run_askQ_branch'` with `meas_stepXb`, `measNone_stepXb`, then `baSend`).
+  2. The measurement on both stacks is the same: `Pre ≫ eval(measC …)` (on `Xs`) against `PreB ≫ eval(measCb …)`
+     (on `Xb`), through the map of states (both carry QMEAS's measuring code past the other copies' fields).
+  3. The map `h` (projection, the quantum fields `[] ++ F1.qf` on both sides), the normaliser on `RUNe`'s fields;
+     `step_I` and `step` at the 13 ports, from the values above and `RUNe`'s (`honest_*` semantics, `CU`), `init`.
 
