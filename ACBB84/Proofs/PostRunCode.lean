@@ -110,6 +110,27 @@ theorem run_toProg_enc [Model C] [Classical C] (R : Resource P) {Γ Δ : List C}
   rw [h, QCode.toProg_comp, run_comp]
   rfl
 
+/-- **A run against a resource simulated by another with a bystander written**: the run against the other, the
+bystander's value put back after, then a left inverse of the simulation's map, which the map after absorbs. -/
+theorem run_bystander {R F : Resource P} {E : C} {e : 𝟙_ C ⟶ E} (H : Resource.Hom R (F.withRight E e))
+    {X X' : C} (w : X ⟶ R.State) (wF : X' ⟶ F.State) (wE : 𝟙_ C ⟶ E) (jX : X ⟶ X' ⊗ 𝟙_ C)
+    (hw : w ≫ H.h = jX ≫ (wF ⊗ₘ wE)) (g : F.State ⊗ E ⟶ R.State) {A B D : C} (post : B ⊗ R.State ⟶ D)
+    (hpost : (B ◁ (H.h ≫ g)) ≫ post = post) (p : Prog P A B) :
+    (A ◁ w) ≫ run R p ≫ post =
+      (A ◁ jX) ≫ (α_ A X' (𝟙_ C)).inv ≫ (((A ◁ wF) ≫ run F p) ▷ 𝟙_ C) ≫ (α_ B F.State (𝟙_ C)).hom ≫
+        (B ◁ (F.State ◁ wE)) ≫ (B ◁ g) ≫ post := by
+  have key : (A ◁ (wF ⊗ₘ wE)) ≫ (α_ A F.State E).inv ≫ (run F p ▷ E) ≫ (α_ B F.State E).hom =
+      (α_ A X' (𝟙_ C)).inv ≫ (((A ◁ wF) ≫ run F p) ▷ 𝟙_ C) ≫ (α_ B F.State (𝟙_ C)).hom ≫
+        (B ◁ (F.State ◁ wE)) := by
+    rw [MonoidalCategory.tensorHom_def, MonoidalCategory.whiskerLeft_comp, Category.assoc,
+      associator_inv_naturality_right_assoc, associator_inv_naturality_middle_assoc, whisker_exchange_assoc,
+      associator_naturality_right, comp_whiskerRight, Category.assoc]
+  conv_lhs => rw [← hpost]
+  rw [MonoidalCategory.whiskerLeft_comp, Category.assoc, reassoc_of% (run_hom H p),
+    ← MonoidalCategory.whiskerLeft_comp_assoc, hw, run_withRight, MonoidalCategory.whiskerLeft_comp_assoc]
+  simp only [Category.assoc] at key ⊢
+  rw [reassoc_of% key]
+
 end ACLang
 
 namespace ACBB84
