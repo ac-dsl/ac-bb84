@@ -124,12 +124,40 @@ theorem run_bystander {R F : Resource P} {E : C} {e : 𝟙_ C ⟶ E} (H : Resour
         (B ◁ (F.State ◁ wE)) := by
     rw [MonoidalCategory.tensorHom_def, MonoidalCategory.whiskerLeft_comp, Category.assoc,
       associator_inv_naturality_right_assoc, associator_inv_naturality_middle_assoc, whisker_exchange_assoc,
-      associator_naturality_right, comp_whiskerRight, Category.assoc]
+      associator_naturality_right, comp_whiskerRight]
+    simp only [Category.assoc]
   conv_lhs => rw [← hpost]
   rw [MonoidalCategory.whiskerLeft_comp, Category.assoc, reassoc_of% (run_hom H p),
     ← MonoidalCategory.whiskerLeft_comp_assoc, hw, run_withRight, MonoidalCategory.whiskerLeft_comp_assoc]
   simp only [Category.assoc] at key ⊢
   rw [reassoc_of% key]
+
+/-- **The run of a code against `F`, from `wF` written, with a unit beside**: what does not depend on the bystander. -/
+noncomputable def bystandedCore (F : Resource P) {A B : C} (p : Prog P A B) {X' : C} (wF : X' ⟶ F.State) :
+    A ⊗ (X' ⊗ 𝟙_ C) ⟶ B ⊗ (F.State ⊗ 𝟙_ C) :=
+  (α_ A X' (𝟙_ C)).inv ≫ (((A ◁ wF) ≫ run F p) ▷ 𝟙_ C) ≫ (α_ B F.State (𝟙_ C)).hom
+
+/-- **A run with a bystander written**: the run against `F` from `wF` written, the bystander's value `wE` put
+back beside. -/
+noncomputable def bystanded (F : Resource P) {A B : C} (p : Prog P A B) {X' E : C} (wF : X' ⟶ F.State)
+    (wE : 𝟙_ C ⟶ E) : A ⊗ (X' ⊗ 𝟙_ C) ⟶ B ⊗ (F.State ⊗ E) :=
+  bystandedCore F p wF ≫ (B ◁ (F.State ◁ wE))
+
+omit [SymmetricCategory C] in
+/-- **A run, pushed through a simulation onto a resource with a bystander, from the state written**: the run of the
+same code against the resource beneath, `bystanded`. (`run_bystander` without the map back.) -/
+theorem run_hom_bystander {R F : Resource P} {E : C} {e : 𝟙_ C ⟶ E} (H : Resource.Hom R (F.withRight E e))
+    {X X' : C} (w : X ⟶ R.State) (wF : X' ⟶ F.State) (wE : 𝟙_ C ⟶ E) (jX : X ⟶ X' ⊗ 𝟙_ C)
+    (hw : w ≫ H.h = jX ≫ (wF ⊗ₘ wE)) {A B : C} (p : Prog P A B) :
+    (A ◁ w) ≫ run R p ≫ (B ◁ H.h) = (A ◁ jX) ≫ bystanded F p wF wE := by
+  have key : (A ◁ (wF ⊗ₘ wE)) ≫ (α_ A F.State E).inv ≫ (run F p ▷ E) ≫ (α_ B F.State E).hom =
+      bystanded F p wF wE := by
+    rw [bystanded, bystandedCore, MonoidalCategory.tensorHom_def, MonoidalCategory.whiskerLeft_comp, Category.assoc,
+      associator_inv_naturality_right_assoc, associator_inv_naturality_middle_assoc, whisker_exchange_assoc,
+      associator_naturality_right, comp_whiskerRight]
+    simp only [Category.assoc]
+  rw [run_hom H p, ← MonoidalCategory.whiskerLeft_comp_assoc, hw, run_withRight,
+    MonoidalCategory.whiskerLeft_comp_assoc, ← key]
 
 end ACLang
 
@@ -355,5 +383,88 @@ theorem runR_bob {B : QSys} (q : Vals ((KEY.B ℓ).Q .Start)) (b : Vals (bobY n 
           (sum4Relabel (QMEAS.B n) (AUTH.B (AliceMsg n m k ℓ t)) (AUTHR.B (BobMsg n)) (AUTHR.B Bool)))
         ((post.bob.handle_B_Start n m k ℓ t q b).toProg fun r => .ret (f r)) :=
   run_toProg_rename _ _ _ _
+
+variable (n m k ℓ t) in
+/-- Bob's faces, as the simulations' targets show them. -/
+noncomputable abbrev bobIface : Interface QSys := (QMEAS.B n).iface ⊕ᵢ
+    ((AUTH.B (AliceMsg n m k ℓ t)).iface ⊕ᵢ ((AUTHR.B (BobMsg n)).iface ⊕ᵢ (AUTHR.B Bool).iface))
+
+/-- The simulation `homE_bob` moves the state by `HK`'s map. -/
+theorem homE_bob_h : (@homE_bob n m k ℓ t).h = (HK n m k ℓ t).h := by
+  simp [homE_bob, Resource.Hom.comp, Resource.Iso.toHom, Resource.Hom.restrict, Resource.Iso.restrict,
+    parInrIso, withRightRestrictIso, restrictRestrictIso, restrictCongrIso, relabelIso, rightIso,
+    Resource.Iso.symm]
+  exact Category.comp_id _
+
+/-- The simulation `homR_bob` moves the state by `Ha`'s map, Alice's state braided to the right. -/
+theorem homR_bob_h : (@homR_bob n m k ℓ t).h = (Ha n m k ℓ t).h ≫ (β_ _ _).inv := by
+  unfold homR_bob
+  simp only [Resource.Hom.comp, Resource.Iso.toHom, Resource.Hom.restrict, Resource.Iso.restrict,
+    withRightRestrictIso, restrictRestrictIso, restrictCongrIso, relabelIso, leftIso, restrictRIso, parLRestrictR,
+    carryIso, withRightIso, Resource.Iso.trans, Resource.Iso.symm, Iso.symm_hom, Iso.refl_hom,
+    whiskerRightIso_hom]
+  simp only [Resource.restrict_State, Category.id_comp, Category.comp_id, id_whiskerRight, Iso.refl_symm,
+    Iso.refl_trans, Iso.refl_hom]
+
+/-- **The ideal run's side**, any code on Bob's ports, from the copies' fields `u` and KEY's `kv` written: the code
+run against the copies on his ports, KEY's fields beside. -/
+theorem push_bobE (u : Vals (F1 n m k ℓ t).Ts) (kv : Vals (XK ℓ).Ts) {A B : QSys} (p : Prog (bobIface n m k ℓ t) A B) :
+    (A ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (Vals.append _ _ u kv)) ≫
+        run (((Xs n m k ℓ t).right.res.restrict (σSI n m k ℓ t)).restrict (bobInSIc n m k ℓ t)) p ≫
+          (B ◁ (@homE_bob n m k ℓ t).h) =
+      (A ◁ (join (F1 n m k ℓ t).qf (XK ℓ).qf).inv) ≫
+        bystanded ((F1 n m k ℓ t).res.restrict (bobInF1 n m k ℓ t)) p (writeAll [] (F1 n m k ℓ t).qf (F1 n m k ℓ t).Ts u)
+          (writeAll [] (XK ℓ).qf (XK ℓ).Ts kv) :=
+  run_hom_bystander (@homE_bob n m k ℓ t) _ (writeAll [] (F1 n m k ℓ t).qf (F1 n m k ℓ t).Ts u)
+    (writeAll [] (XK ℓ).qf (XK ℓ).Ts kv) (join (F1 n m k ℓ t).qf (XK ℓ).qf).inv (by
+    rw [homE_bob_h]
+    exact (writeAll_readE _ _ _ _).trans (by simp [Vals.split_append])) p
+
+/-- **The real world's side**, any code on Bob's ports, from Alice's fields `av` and the copies' `u` written: the code
+run against the copies on his ports, Alice's fields beside. -/
+theorem push_bobR (av : Vals (aliceY n m k ℓ t).Ts) (u : Vals (F1 n m k ℓ t).Ts) {A B : QSys}
+    (p : Prog (bobIface n m k ℓ t) A B) :
+    (A ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts (Vals.append _ _ av u)) ≫
+        run ((Xb n m k ℓ t).left.res.restrict
+          (sum4Relabel (QMEAS.B n) (AUTH.B (AliceMsg n m k ℓ t)) (AUTHR.B (BobMsg n)) (AUTHR.B Bool))) p ≫
+          (B ◁ (@homR_bob n m k ℓ t).h) =
+      (A ◁ ((join (aliceY n m k ℓ t).qf (F1 n m k ℓ t).qf).inv ≫ (β_ _ _).hom)) ≫
+        bystanded ((F1 n m k ℓ t).res.restrict (bobInF1 n m k ℓ t)) p (writeAll [] (F1 n m k ℓ t).qf (F1 n m k ℓ t).Ts u)
+          (writeAll [] (aliceY n m k ℓ t).qf (aliceY n m k ℓ t).Ts av) :=
+  run_hom_bystander (@homR_bob n m k ℓ t) _ (writeAll [] (F1 n m k ℓ t).qf (F1 n m k ℓ t).Ts u)
+    (writeAll [] (aliceY n m k ℓ t).qf (aliceY n m k ℓ t).Ts av)
+    ((join (aliceY n m k ℓ t).qf (F1 n m k ℓ t).qf).inv ≫ (β_ _ _).hom) (by
+    rw [homR_bob_h]
+    refine (Category.assoc _ _ _).symm.trans ?_
+    erw [writeAll_readE]
+    simp only [Vals.split_append, Category.id_comp]
+    erw [Category.assoc, Category.assoc]
+    congr 1
+    erw [← SymmetricCategory.braiding_swap_eq_inv_braiding]
+    exact BraidedCategory.braiding_naturality _ _) p
+
+/-- **Bob's `Start`, on both sides, is one run of one code against the copies.** For the same copies' fields `u`, the
+same fields of Bob's `b`, the same continuation `f`: the ideal run's side (KEY's fields `kv` beside) and the real
+world's (Alice's `av` beside), each pushed through its simulation, are `bystandedCore` of the same code, the
+bystander's value put back after. -/
+theorem startB_runs_eq (u : Vals (F1 n m k ℓ t).Ts) (kv : Vals (XK ℓ).Ts) (av : Vals (aliceY n m k ℓ t).Ts)
+    (q : Vals ((KEY.B ℓ).Q .Start)) (b : Vals (bobY n m k ℓ t).Ts) {B : QSys}
+    (f : Vals [] × Vals (bobY n m k ℓ t).Ts → (ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ⟶ B)) :
+    let c := bystandedCore ((F1 n m k ℓ t).res.restrict (bobInF1 n m k ℓ t))
+      ((post.bob.handle_B_Start n m k ℓ t q b).toProg fun r => .ret (f r))
+      (writeAll [] (F1 n m k ℓ t).qf (F1 n m k ℓ t).Ts u)
+    ((ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xs n m k ℓ t).qf (Xs n m k ℓ t).Ts (Vals.append _ _ u kv)) ≫
+        run (((Xs n m k ℓ t).right.res.restrict (σSI n m k ℓ t)).restrict (bobInSIc n m k ℓ t))
+          ((post.bob.handle_B_Start n m k ℓ t q b).toProg fun r => .ret (f r)) ≫
+          (B ◁ (@homE_bob n m k ℓ t).h) =
+      (_ ◁ (join (F1 n m k ℓ t).qf (XK ℓ).qf).inv) ≫ c ≫ (B ◁ ((F1 n m k ℓ t).res.State ◁ writeAll [] (XK ℓ).qf (XK ℓ).Ts kv))) ∧
+    ((ctx ([] ++ᶜ (bobY n m k ℓ t).qf) ◁ writeAll [] (Xb n m k ℓ t).qf (Xb n m k ℓ t).Ts (Vals.append _ _ av u)) ≫
+        run ((Xb n m k ℓ t).left.res.restrict
+          (sum4Relabel (QMEAS.B n) (AUTH.B (AliceMsg n m k ℓ t)) (AUTHR.B (BobMsg n)) (AUTHR.B Bool)))
+          ((post.bob.handle_B_Start n m k ℓ t q b).toProg fun r => .ret (f r)) ≫
+          (B ◁ (@homR_bob n m k ℓ t).h) =
+      (_ ◁ ((join (aliceY n m k ℓ t).qf (F1 n m k ℓ t).qf).inv ≫ (β_ _ _).hom)) ≫ c ≫
+        (B ◁ ((F1 n m k ℓ t).res.State ◁ writeAll [] (aliceY n m k ℓ t).qf (aliceY n m k ℓ t).Ts av))) :=
+  ⟨push_bobE u kv _, push_bobR av u _⟩
 
 end ACBB84
