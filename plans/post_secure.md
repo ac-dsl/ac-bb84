@@ -20,12 +20,16 @@ stated. We keep error *detection*: a test fails on any error, and there is no er
 ## Target theorem
 
 ```
-post_secure_of (hQI : QIFacts) (hS : SamplingBound) {ν εs h …} (hν : 0 < ν) … 
+post_secure_of (hQI : QIFacts) (hS : SamplingBound) {ν εs h …} (hν : 0 < ν) (hν2 : ν ≤ 1/2) … 
   (hε : εpe ν + εpa ν + 2^{-t} ≤ ε) : post_secure.statement n m ℓ t ε
 ```
 - `εpe ν = 2·exp(−m k² ν² / ((m+k)(k+1)))` (nats as in `Assumptions.lean`).
 - `εpa ν = ½·√(2^ℓ · 2^t · e^{−m(log 2 − h(ν))})`, where `log(1/c̄) = log 2` for BB84 bases.
 - `2^{-t}` is the correctness term (the tag), proved from `hash_collisions`.
+- `hν2 : ν ≤ 1/2` is needed by G5.
+- Case split: if `Pr[pass] ≤ ε_TL²` the gap is trivially `≤ 2·Pr[pass] ≤ 2εpe`. The assumptions need `ε < √tr`.
+- The constants are rederived from our `QIFacts`/`SamplingBound`, not quoted from TL17:
+  `εpe = 2·ε_TL`, `ε_TL = exp(−m k² ν² / ((m+k)(k+1)))`, and `SamplingBound` gives `ε_TL²`.
 - The error is a parameter of the claim, as now; the theorem gives the condition under which it holds.
 
 ## Stages (each ends green, measured, committed; gates are stop-and-report points)
@@ -67,9 +71,21 @@ post_secure_of (hQI : QIFacts) (hS : SamplingBound) {ν εs h …} (hν : 0 < ν
   with Alice measuring her halves in `θ` *when she needs `x`* (her finish), and Eve gets the other halves.
   - Proved per qubit (the T2/T3 algebra), then n-fold.
   - Then a Hom whose state map measures Alice's halves: virtual → real.
-- **S3b · The gap at release**, for every reachable virtual state. The `Reach` predicate of the budget is "a
-  virtual-protocol state after an arbitrary channel of the distinguisher". At Alice's finish the release gap is at
-  most `2(εpe + εpa)`, by TL17's chain:
+- **S3b · The switch lemma**, applied once at Bob's measurement (not a per-branch claim at Alice's finish; the
+  design note below rejects that).
+  - Data: `A` = Alice's `n` virtual halves; `B` = Bob's `n`-qubit input; `E` = everything else (QMEAS wire, Eve's
+    memory, transcript).
+  - Input: any `ρ_ABE ≥ 0`, `tr ρ ≤ 1`. Pre-measurement: the uncertainty relation needs Bob's system still quantum.
+  - State at Bob's measurement: `σ = Σ u(θ,θ',π,pa,au)|θ,θ',π,pa,au⟩⟨·| ⊗ Σ_y |y⟩⟨y| ⊗ tr_B[(1⊗P^{θ'}_y)ρ]`,
+    `u` the uniform product.
+  - Completion `C_κ` (`κ ∈ {mid, ideal}`): measure `A` in `θ` → `x`; `M = aliceMsg x θ π pa au θ'`;
+    `v = (bobFinish y θ' M).1`; output `E ⊗ θ' ⊗ M ⊗ v ⊗ K`, with `K = if v then aliceKey … else ⊥` (mid) or
+    uniform `U` (ideal); trace out `x`, `y`, unrevealed seeds.
+  - Claim: `‖C_mid(σ) − C_ideal(σ)‖₁ ≤ 2(εpe ν + εpa ν)·tr ρ`.
+  - Linear in `ρ`, so phase 1's per-branch use follows by scaling.
+  - Phase 2 covers arbitrary `ρ_ABE` (Eve may take Alice's qubits late): do not add a "maximally mixed `A`"
+    hypothesis.
+  - The chain, TL17's:
   - uncertainty relation (`c̄ = ½`);
   - sampling bound (zero test errors ⇒ fewer than `mν` key errors, except with probability `εpe`) with
     `SmoothingEvent` and `RestrictEvent`;
@@ -133,6 +149,11 @@ key is right"), a branch can have gap ≫ 2ε × its weight. Only the gap of the
     branch rule needs.
   - Not-yet-taken qubits count as Eve's: QMEAS lets her `Take` Alice's qubits late, so they are in the channel she
     controls.
+  - This holds in phase 2 and before Alice prepares too (QMEAS `put` has no `prepared` guard). In the virtual
+    model the EPR pairs exist from initialisation, `Prepare` only moves `B` halves into QMEAS, and the completion
+    keeps the wire on Eve's side, discarding only private registers (`x`, `y`, unrevealed seeds, Bob's key).
+  - `comm_le` details: the completion map outputs the public flags as before it ran (Eve's `ab.Read` before Alice
+    answers is `none`); `RUN κ` should cache the key at the first release.
 - **After Bob measures:** `μ(σ)` = the gap of *completing the protocol honestly and releasing*. Completing means Alice
   answers, Bob judges, the key is released if he accepts.
   - Every later step either commutes with the completion or is part of it: Eve's reads and deliveries, Eve's own
@@ -468,7 +489,8 @@ Built (`Proofs/PostRunCode.lean`, ≈6 s): `homE_bob`, `homR_bob`, the two simul
 
 Next:
 1. Equate Bob's `Start` runs through `run_hom` on both sides and `probeB_code`.
-2. The frame assembly, then the other ports the same way (Alice's ports through `Xa` directly).
+2. The frame assembly, then the other ports the same way (Alice's ports through `Xa` directly). Also the relabel
+   iso between `ideal_eager_obs`'s port shape and `RUN`'s (`vw` view; see Gate P3c, finding (a)).
 3. Prune the Route A lemmas once they are superseded.
 
 ### The frame for an honest port (design, 2026-11-23)
@@ -484,3 +506,22 @@ generic fix:
   extensionality. Then `run_hom` and `run_withRight` turn the run into `F1`'s run with a written bystander.
 - **Comparison.** The two `post'` (with their bystander points) are compared on written values. That is `projRun`
   arithmetic.
+
+## Gate P3c (2026-11-25): design review and skeleton, passed
+
+- **Review** (top-tier reviewer, no code): APPROVE.
+  - The two-phase potential is sound, given the S3b rewrite above (switch lemma at Bob's measurement, input the
+    pre-measurement state, the QMEAS wire on Eve's side in both phases).
+  - `2^{-t}` is sound: `y` is fixed at `Measure`, before `θ'` is sent; `π` and `au` are first public in `aliceMsg`.
+  - No statement in `QIFacts` was found false or vacuous; no `ε` term is missing (side conditions only:
+    `ν ≤ ½`, the `Pr[pass]` case split).
+- **Skeleton** `probes/PostSkeleton.lean` (`ea8fc3e`, ≈6 s): `post_secure_of` and `bb84_secure_from_assumptions`
+  proved from the sorries `s1b_rest`, `s2`, `s3a`, `s3b_gap`, `s4`. S1a proved (`realHom`, `runRealHom`); S5 is a
+  triangle in ℝ (`abs_sub_le`, `AC.dist`, `AC.obs_comp`); no missing generic lemma.
+- **Findings:**
+  - (a) Port shapes: `ideal_eager_obs` ends in `RUNe` restricted by `μs` and `id.sum eR`; `RUN`'s side goes through
+    `rIF` and `μb`. `s1b_rest` also needs a relabel iso (the `vw` view).
+  - (b) `IsEPRRun` needs a proof-only DSL protocol (EPR source, Alice measures late), fused like `RUN`.
+  - (c) The claim's `σ` is defeq, not syntactically, `σS`: rewrite in hypotheses, then `exact`.
+  - (d) `κMid` relies on AUTHR's authentication (the `θ'` Alice receives is Bob's field).
+- **Next:** `s1b_rest` by Route B (Bob's `Start`, the frame, the other ports, the relabel iso).
