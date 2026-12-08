@@ -1,25 +1,28 @@
 # ac-bb84: BB84 and the toy protocols that lead to it
 
 For agents picking up work on the AC stack. Working rules: `../ac-core/AGENTS.md` (§ Working on the
-stack). The model is `../ac-quantum`. Plan: `../ac-quantum/plans/roadmap.md`; the run of 2026-11-05 is
-reported in `../ac-quantum/plans/REPORT.md`.
+stack). The model is `../ac-quantum`.
 
 ## State
 
 | File | What | Status |
 |---|---|---|
 | `ACBB84/Algorithms.lean` | sifting (the first `m + k` agreeing positions, `sift`), a uniform `k`-subset tested (`TestSet`, `testIdx`/`keyIdx`), the three messages (`aliceMsg`, `aliceKey`, `bobFinish`), hashing (plain Lean) | done (TL17's prepare-and-measure protocol, 2026-11-18); **proved**: an honest run accepts with equal keys (`honest_keys_agree`), aborts only if too few positions are sifted (`honest_abort_iff`); a hash with a uniform offset is uniform (`hash_offset_injective`); the hash is universal₂ (`hash_collisions`, over GF(2): half the rows kill a nonzero difference) |
-| `ACBB84/Toys/T1.lean` | quantum one-time pad: spec + claim `qotp_secure` | spec fixed 2026-11-11 (one-shot channels, Bob decrypts only what arrived: the claim was false before); **proof not done** (needs `HomOn` leaves: the key is forgotten once the ciphertext is taken); `qotp_correct`, `qotp_secret` (the pad's two facts) proved |
+| `ACBB84/Toys/T1.lean` | quantum one-time pad: spec + claim `qotp_secure` | spec fixed 2026-11-11 (one-shot channels, Bob decrypts only what arrived); `qotp_correct`, `qotp_secret` proved; `qotp_secure` still open (`HomOn` leaves) |
 | `ACBB84/Toys/T2.lean` | conjugate coding | proved (same basis: the bit; other basis: a fair coin) |
 | `ACBB84/Toys/T3.lean` | intercept-and-resend, one qubit | proved (`guessed`, `missed`: error ½ when the basis is missed, so ¼ overall) |
-| `ACBB84/Toys/T4.lean`, `ACBB84/Proofs/T4.lean` | privacy amplification against quantum side information: `PA` vs `PAU := PA with` a uniform key, `assumption pa_close` | **proved from the leftover hash lemma** (2026-11-18): `eps_le_of_lhl`, every distinguisher's advantage is at most `½·√(2^ℓ e^{-h}) + 2ε` if `h ≤ H^ε_min` of Alice's bits given Eve's qubits (`src`), with `LeftoverHash` a hypothesis; standard axioms, ≈109k heartbeats for the file. Route `Budget.ofReleaseFix` with the pinch of the seed (`pin`): Eve's steps spend nothing (`spend_eve`), `Get` closes the gap (`spend_get`, `rel_after`). The start (Gate G2): both releases at the start are one map `E` after the lemma's two states (`start₁`/`start₂`, the code evaluated once by `whiskerLeft_writeAll_actH`), so the gap is at most their distance (`gap_start_le`); their matrices are the lemma's cq states (`core₁_m`/`core₂_m`, ≈20k each, entrywise); the hash is universal₂ (`Algorithms` `hash_collisions`). Pitfall: the model's registers carry `Fintype.ofFinite`/`Classical.decEq`, so a term from `LeftoverHash` and one from the model differ in hidden instances: give `LeftoverHash` its types explicitly (else `whnf` timeout) and close by `convert … using 12` |
-| `ACBB84/Specs.lean` | BB84: `KEY`, `QCHAN`, `AUTH`, `AUTHR`, `QMEAS`, blockers, protocols `qlayer` and `post`, claim `qlayer_secure` (statement) | elaborates (≈55 s). `post` is **three messages** (user, 2026-11-18, to match TL17): Bob's bases (`ba`), Alice's bases, test set, test bits, seeds and tag (`ab`), Bob's verdict (`vb : AUTHR Bool`); Alice keys only on an accepting verdict |
-| `ACBB84/Proofs/QLayer.lean` | `qlayer_secure` | **proved** (2026-11-10; re-proved 2026-11-16 on footprint resources, standard axioms): one leaf per party (`hom_attach_of_ports` for Alice and Bob, `attach_hom_of_ports` for Eve), every leaf's map of states through one map `M` (read from the end, `readE`); availability one converter simulation (the claim's adapter is a relay). Heartbeats: leaves 22k/49k/60k (were 17k/24k/42k before footprints; codes unfolded once before the case split, `qlayer_unfold`; `bind` through `toProg_bind`), total ≈185k (was ≈131k); findings in `../ac-helpers/AGENTS.md` |
-| `post_secure`, the pipeline `bb84`, `bb84_secure_of` | in `Specs.lean` | **elaborate; `bb84_secure_of` proved** (BB84 is secure if `qlayer_secure` and `post_secure` are) |
-| the quantum-information assumptions | `../ac-quantum/ACQuantum/{Entropy,Assumptions}.lean` | **stated** (2026-11-11): `QIFacts` and `SamplingBound`, below; the support bound proved |
-| `ACBB84/Proofs/PostReal.lean`, `PostIdeal.lean` | S1: each world of `post_secure` simulated by one fused system (`realHom`, `idealHom`) | **done** (2026-11-19, standard axioms, ≈7 s and ≈4 s): ac-helpers' fusion lemmas; the generated converters on sums of faces as hybrid converters (`aliceY`, `bobY`, `simY`) |
-| `ACBB84/Proofs/PostCatch.lean` … `PostRun.lean` | S1: the catch-up simulation (eager ideal run) | **gate P1 passed** (2026-11-20): at every adversary port the fused step is the catch-up then the simulator's action (`EveWritten`; `qm.Put` through the catch-up's semantics over a trailing context, `PostPut`); KEY's honest ports commute with the catch-up (`PostHonest`); `PostEager`: `homOn_of_written`, the flags' order kept (`step_I`); **`PostRun`: the fused ideal system is simulated by the eager run (`eagerHom`, `eager_obs`, standard axioms)**. Next: the ideal world to `RUNe` under restrictions, then `RUNe` against the real protocol's shape |
-| `post_secure`, `bb84_secure` | — | **in progress**: plan `plans/post_secure.md` (stages S0–S5, gates P1, P3b); S0 done; S1: worlds fused, catch-up at Eve's ports |
+| `ACBB84/Toys/T4.lean`, `ACBB84/Proofs/T4.lean` | privacy amplification against quantum side information: `PA` vs `PAU := PA with` a uniform key, `assumption pa_close` | **proved from the leftover hash lemma** (`eps_le_of_lhl`, standard axioms) |
+| `ACBB84/Specs.lean` | BB84: `KEY`, `QCHAN`, `AUTH`, `AUTHR`, `QMEAS`, blockers, protocols `qlayer` and `post`, claims `qlayer_secure`, `post_secure`, pipeline `bb84`, `bb84_secure_of` | done (`post` is three messages matching TL17) |
+| `ACBB84/Proofs/QLayer.lean` | `qlayer_secure` | **proved** (`qlayer_secure_holds`, `0` error, standard axioms) |
+| `ACBB84/Proofs/Helpers.lean` | shared BB84 proof helpers (hybrid fusion, register/matrix lemmas) | done |
+| `ACBB84/Proofs/PostRun.lean` | `Real ↔ RUN .real` (`obs_real_eq_run`, `0` error) | **proved** (standard axioms) |
+| `ACBB84/Proofs/PostRunIdeal.lean` | `RUN .ideal ↔ Ideal` (`obs_ideal_eq_run`, `0` error) | **proved** (standard axioms) |
+| `ACBB84/Proofs/PostCorrect.lean` | `RUN .real ≈[2^{-t}] RUN .mid` (`dist_run_real_mid`) | **proved** (standard axioms) |
+| `ACBB84/Proofs/PostEPR.lean` | `RUN .mid ↔ EPRRun .mid` and `RUN .ideal ↔ EPRRun .ideal` (`obs_run_eq_epr`, `0` error) | **proved** (standard axioms) |
+| `ACBB84/Proofs/PostSecrecy.lean` | `EPRRun .mid ≈[ε_pa + 2·ε_pe] EPRRun .ideal` (`dist_epr_mid_ideal`) | **proved** (from `QIFacts`, `SamplingBound`, standard axioms) |
+| `ACBB84/Proofs/PostAvail.lean` | `post_available` (`honestAbort n m k`) | **proved** (standard axioms) |
+| `ACBB84/Proofs/Post.lean` | `post_secure_of`, `bb84_secure_from_assumptions` | **proved** (end-to-end BB84 QKD security from `QIFacts` and `SamplingBound`, `#guard_msgs` verified: `[propext, Classical.choice, Quot.sound]`) |
+| the quantum-information assumptions | `../ac-quantum/ACQuantum/{Entropy,Assumptions,TL17}.lean` | `QIFacts`, `SamplingBound`, and TL17 reduction (`TL17.lean`) proved; `Hmax_diagonal_le` proved |
 
 ## Decisions (user, 2026-11-04)
 
@@ -76,15 +79,9 @@ out to need a definition physlib would rather have otherwise (e.g. cq states as 
 
 ## Pending
 
-- (ac-lang Q2 is fixed; `plans/post_secure.repro.lean.txt` is kept only as history and can go.)
-- Hybrid-world proofs: the route is settled and works (`Proofs/QLayer.lean`; notes in
-  `../ac-quantum/plans/hybrid-proofs.md`). Next: `qotp_secure` (T1), then `post_secure`, whose adapter fans one `Flush`
-  out to three components (classical code, not a relay: its availability needs reads cancelled through call frames,
-  or no registers for `Unit` at classical ports). Eve's leaf theorem covers simulators without fields only.
-- The adversary leaf splits each port on every field it could read (14 cases, ~2.5k each); splitting on the guards
-  would roughly halve its 42k.
+- `qotp_secure` (`ACBB84/Toys/T1.lean`): still open (`HomOn` leaves).
+- Discharging `ACQuantum.QIFacts` and `ACQuantum.SamplingBound` (stages 2–5 above).
 
 ## Checking work
 
-`./build.sh` here, then `../ac-core/scripts/stack.sh` (it does not list ac-quantum and ac-bb84: adding
-them to the script is an ac-core change, to approve).
+`./build.sh` here, then `../ac-core/scripts/stack.sh`.

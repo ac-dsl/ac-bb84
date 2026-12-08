@@ -1007,7 +1007,7 @@ private lemma mm_eprMeasAQ_select {E : QSys} (θ x : Bits n)
     erw [Finset.sum_eq_single a₁ (fun c _ hc => by simp [hc.symm]) (by simp)]
     simp only [ite_true]
     by_cases he : e₁ = e₀ ∧ e₂ = e₀' <;> by_cases hb : b₁ = b₀ ∧ b₂ = b₀' <;>
-      simp [he, hb] <;> ring
+      simp [he, hb]
   exact congrArg (fun f => f N (u, (PUnit.unit, b)) (u', (PUnit.unit, b'))) hlin
 
 /-- Entrywise evaluation of `eprMeasBQ θ'` followed by selecting classical outcome `y`. -/
@@ -1117,7 +1117,7 @@ private lemma mm_eprMeasBQ_select {E : QSys} (θ' y : Bits n)
     simp only [and_true, mul_ite, mul_one, mul_zero]
     erw [Finset.sum_eq_single b₁ (fun c _ hc => by simp [hc.symm]) (by simp)]
     simp only [ite_true]
-    by_cases he : e₁ = e₀ ∧ e₂ = e₀' <;> simp [he] <;> ring
+    by_cases he : e₁ = e₀ ∧ e₂ = e₀' <;> simp [he]
   exact congrArg (fun f => f N (e, (PUnit.unit, PUnit.unit)) (e', (PUnit.unit, PUnit.unit))) hlin
 
 /-- Matrix evaluation of the two-measurement suffix of `B.Start` when `s.taken = true`. -/

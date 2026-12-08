@@ -915,14 +915,14 @@ private theorem catchup_eval_L_meas_branch (L : QSys) {D : QSys} (s : IdealState
   dsimp only
   simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
   simp only [hnSB, hrd, hms₀, hbaD₀, han₀, habD₀, hjd₀, htoA₀,
-    Bool.not_false, Bool.and_false, Bool.true_and, Bool.and_true,
-    Bool.false_or, Bool.or_false, Bool.or_true, Bool.true_or, Bool.false_eq_true, ↓reduceIte,
+    Bool.not_false, Bool.and_false, Bool.and_true,
+    Bool.or_false, Bool.or_true, Bool.true_or, Bool.false_eq_true, ↓reduceIte,
     catchupState]
   cases bP
   · have haS_eq : (aS || nSA) = aS := by cases aS <;> cases nSA <;> simp_all
     have hP' : (nSA && !aS) = false := by cases aS <;> cases nSA <;> simp_all
     simp only [hP', haS_eq, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-      HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+      HProg.whiskerR, HProg.eval_map, HProg.eval_bind]
     rw [QMEAS.handle_B_Measure.eq_def]
     simp only [Bool.not_true, Bool.false_or, Bool.false_eq_true, Option.isSome_some, Option.getD_some,
       ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
@@ -937,19 +937,18 @@ private theorem catchup_eval_L_meas_branch (L : QSys) {D : QSys} (s : IdealState
     · ideal_route_L
     · intro y'
       rw [AUTHR.handle_B_Send.eq_def]
-      simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-        HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure, ← Category.assoc]
+      simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+        HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
       refine congrArg (· ≫ K _) ?_
       ideal_route_L_u
   · have haSF : aS = false := by cases aS <;> simp_all
     have hnSAT : nSA = true := by cases nSA <;> simp_all
     subst haSF; subst hnSAT
     simp only [Bool.not_false, Bool.true_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-      HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind,
-      HProg.eval_pure]
+      HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind]
     rw [QMEAS.handle_A_Prepare.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-      HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+      HProg.whiskerR, HProg.eval_map, HProg.eval_pure]
     rw [QMEAS.handle_B_Measure.eq_def]
     simp only [Bool.not_true, Bool.false_or, Bool.false_eq_true, Option.isSome_some, Option.getD_some,
       ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
@@ -964,8 +963,8 @@ private theorem catchup_eval_L_meas_branch (L : QSys) {D : QSys} (s : IdealState
     · ideal_route_L
     · intro y'
       rw [AUTHR.handle_B_Send.eq_def]
-      simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-        HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure, ← Category.assoc]
+      simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+        HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
       refine congrArg (· ≫ K _) ?_
       ideal_route_L_u
 
@@ -1009,29 +1008,28 @@ private theorem catchup_eval_L_nomeas_B (L : QSys) {D : QSys} (s : IdealState n 
   dsimp only
   simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
   simp only [hnSB, hrd, hms₀, hbaD₀, han₀, habD₀, hjd₀, htoA₀,
-    Bool.not_false, Bool.not_true, Bool.and_false, Bool.false_and, Bool.true_and,
+    Bool.not_false, Bool.and_false, Bool.false_and, Bool.true_and,
     Bool.false_or, Bool.or_false, Bool.false_eq_true, ↓reduceIte, catchupState]
   by_cases hP : (nSA && !aS) = true
   · have haSF : aS = false := by cases aS <;> simp_all
     have hnSAT : nSA = true := by cases nSA <;> simp_all
     subst haSF; subst hnSAT
     simp only [Bool.not_false, Bool.true_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-      HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind,
-      HProg.eval_pure]
+      HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind]
     rw [QMEAS.handle_A_Prepare.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-      HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+      HProg.whiskerR, HProg.eval_map, HProg.eval_pure]
     rw [QMEAS.handle_B_Measure.eq_def]
-    simp only [Option.isSome_none, Bool.not_false, Bool.true_or, Bool.and_false, Bool.false_and,
+    simp only [Option.isSome_none, Bool.not_false, Bool.true_or,
       Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind,
       HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
     refine comp_of_eq_id ?_; ideal_route_L
   · have hPF : (nSA && !aS) = false := Bool.eq_false_iff.mpr hP
     have haS_eq : (aS || nSA) = aS := by cases aS <;> cases nSA <;> simp_all
     simp only [hPF, haS_eq, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-      HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+      HProg.whiskerR, HProg.eval_map, HProg.eval_bind]
     rw [QMEAS.handle_B_Measure.eq_def]
-    simp only [Option.isSome_none, Bool.not_false, Bool.true_or, Bool.and_false, Bool.false_and,
+    simp only [Option.isSome_none, Bool.not_false, Bool.true_or,
       Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind,
       HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
     refine comp_of_eq_id ?_; ideal_route_L
@@ -1076,7 +1074,7 @@ private theorem catchup_eval_L_nomeas_G3 (L : QSys) {D : QSys} (s : IdealState n
   dsimp only
   simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
   simp only [hBF, hMF, hnGA₀, hbaD₀, han₀, habD₀, hjd₀, htoA₀, Bool.not_false, Bool.and_false,
-    Bool.false_and, Bool.true_and, Bool.and_true, Bool.false_or, Bool.or_false, Bool.or_true,
+    Bool.and_true, Bool.or_false, Bool.or_true,
     Bool.false_eq_true, ↓reduceIte, catchupState]
   by_cases hP : (nSA && !aS) = true
   · have haSF : aS = false := by cases aS <;> simp_all
@@ -1086,10 +1084,10 @@ private theorem catchup_eval_L_nomeas_G3 (L : QSys) {D : QSys} (s : IdealState n
       HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind,
       HProg.eval_pure]
     rw [QMEAS.handle_A_Prepare.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-      HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+      HProg.whiskerR, HProg.eval_map, HProg.eval_pure]
     rw [AUTH.handle_A_Send.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
+    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
     refine comp_of_eq_id ?_; ideal_route_L
   · have hPF : (nSA && !aS) = false := Bool.eq_false_iff.mpr hP
@@ -1142,8 +1140,8 @@ private theorem catchup_eval_L_nomeas_G4 (L : QSys) {D : QSys} (s : IdealState n
   rw [KEY.handle_E_Look.eq_def]
   dsimp only
   simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
-  simp only [hBF, hMF, hG3F, hG3F', hanEq, hnGB₀, habD₀, hjd₀, Bool.not_false, Bool.true_and,
-    Bool.and_true, Bool.false_or, Bool.or_false, Bool.or_true, Bool.false_eq_true, ↓reduceIte,
+  simp only [hBF, hMF, hG3F', hanEq, hnGB₀, habD₀, hjd₀, Bool.not_false,
+    Bool.and_true, Bool.or_false, Bool.or_true, Bool.false_eq_true, ↓reduceIte,
     catchupState]
   by_cases hP : (nSA && !aS) = true
   · have haSF : aS = false := by cases aS <;> simp_all
@@ -1153,8 +1151,8 @@ private theorem catchup_eval_L_nomeas_G4 (L : QSys) {D : QSys} (s : IdealState n
       HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind,
       HProg.eval_pure]
     rw [QMEAS.handle_A_Prepare.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-      HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+      HProg.whiskerR, HProg.eval_map, HProg.eval_pure]
     rw [AUTHR.handle_B_Send.eq_def]
     simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
@@ -1206,7 +1204,7 @@ private theorem catchup_eval_L_nomeas_noop (L : QSys) {D : QSys} (s : IdealState
   rw [KEY.handle_E_Look.eq_def]
   dsimp only
   simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
-  simp only [hBF, hMF, hG3F, hG3F', hanEq, hG4F, hG4F', hjdEq, Bool.or_false, Bool.false_eq_true,
+  simp only [hBF, hMF, hG3F', hanEq, hG4F', hjdEq, Bool.or_false, Bool.false_eq_true,
     ↓reduceIte, catchupState]
   by_cases hP : (nSA && !aS) = true
   · have haSF : aS = false := by cases aS <;> simp_all
@@ -1216,7 +1214,7 @@ private theorem catchup_eval_L_nomeas_noop (L : QSys) {D : QSys} (s : IdealState
       HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind,
       HProg.eval_pure]
     rw [QMEAS.handle_A_Prepare.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
+    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
     refine comp_of_eq_id ?_; ideal_route_L
   · have hPF : (nSA && !aS) = false := Bool.eq_false_iff.mpr hP
@@ -1442,8 +1440,8 @@ private theorem idealSim_stepN_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t
         HProg.eval_bind, HProg.eval_pure]
       rw [QMEAS.handle_E_Take.eq_def]
       cases tk <;> cases p <;>
-        simp only [Option.isNone_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
-          HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+        simp only [Bool.false_eq_true, ↓reduceIte,
+          HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
           HProg.eval_pure, ht, hcs]
     · have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       generalize catchupState n m k ℓ t (normIdeal n m k ℓ t s) (normIdeal n m k ℓ t s).1.y = sc at hcs ⊢
@@ -1455,8 +1453,8 @@ private theorem idealSim_stepN_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t
         HProg.eval_bind, HProg.eval_pure]
       rw [QMEAS.handle_E_Take.eq_def]
       cases tk <;> cases p <;>
-        simp only [Option.isNone_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
-          HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+        simp only [Bool.false_eq_true, ↓reduceIte,
+          HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
           HProg.eval_pure, ht, hcs]
   · dsimp only [idealSys, HSystem.besideR, post_secure.sim.hsys]
     rw [post_secure.sim.handle__part_qm_E_Put.eq_def]
@@ -1475,8 +1473,8 @@ private theorem idealSim_stepN_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t
       rw [QMEAS.handle_E_Put.eq_def]
       cases rd <;>
         simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-          HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
-          HProg.eval_pure, hr, hcs]
+          HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+          HProg.eval_pure, hr]
     · have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       generalize catchupState n m k ℓ t (normIdeal n m k ℓ t s) (normIdeal n m k ℓ t s).1.y = sc at hcs ⊢
       have hr := normIdeal_ready n m k ℓ t sc; rw [hcs] at hr
@@ -1488,8 +1486,8 @@ private theorem idealSim_stepN_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t
       rw [QMEAS.handle_E_Put.eq_def]
       cases rd <;>
         simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-          HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
-          HProg.eval_pure, hr, hcs]
+          HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+          HProg.eval_pure, hr]
   · dsimp only [idealSys, HSystem.besideR, post_secure.sim.hsys]
     rw [post_secure.sim.handle__part_qm_E_Pass.eq_def]
     simp only [HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
@@ -1506,9 +1504,9 @@ private theorem idealSim_stepN_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t
         HProg.eval_bind, HProg.eval_pure]
       rw [QMEAS.handle_E_Pass.eq_def]
       cases tk <;> cases rd <;> cases p <;>
-        simp only [Option.isNone_none, Option.isNone_some, Bool.not_false, Bool.not_true,
-          Bool.and_false, Bool.false_and, Bool.and_true, Bool.false_eq_true, ↓reduceIte,
-          HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+        simp only [Bool.not_false, Bool.not_true,
+          Bool.and_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte,
+          HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
           HProg.eval_pure, htr, hcs]
     · have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       generalize catchupState n m k ℓ t (normIdeal n m k ℓ t s) (normIdeal n m k ℓ t s).1.y = sc at hcs ⊢
@@ -1520,9 +1518,9 @@ private theorem idealSim_stepN_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t
         HProg.eval_bind, HProg.eval_pure]
       rw [QMEAS.handle_E_Pass.eq_def]
       cases tk <;> cases rd <;> cases p <;>
-        simp only [Option.isNone_none, Option.isNone_some, Bool.not_false, Bool.not_true,
-          Bool.and_false, Bool.false_and, Bool.and_true, Bool.false_eq_true, ↓reduceIte,
-          HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+        simp only [Bool.not_false, Bool.not_true,
+          Bool.and_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte,
+          HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
           HProg.eval_pure, htr, hcs]
 
 private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
@@ -1547,7 +1545,7 @@ private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
       rw [AUTH.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
     · have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
@@ -1555,7 +1553,7 @@ private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
       rw [AUTH.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
   · dsimp only [idealSys, HSystem.besideR, post_secure.sim.hsys]
     rw [post_secure.sim.handle__part__part_ab_E_Deliver.eq_def]
@@ -1582,7 +1580,7 @@ private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
         AUTH.hsys, KEY.hsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
-        HProg.eval_bind, HProg.eval_pure]
+        HProg.eval_bind]
       rw [AUTH.handle_E_Deliver.eq_def]
       dsimp only
       cases an
@@ -1599,8 +1597,8 @@ private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
             HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
           rw [KEY.handle_E_ToBob.eq_def]
           dsimp only
-          simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-            HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hdelN rfl]
+          simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+            HProg.eval_map, HProg.eval_pure, hdelN rfl]
         · have habT : abD' = true := htbEq.symm
           have hdelT : abD = true := hdel.trans habT
           subst habT; subst hdelT
@@ -1627,7 +1625,7 @@ private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
         AUTH.hsys, KEY.hsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
-        HProg.eval_bind, HProg.eval_pure]
+        HProg.eval_bind]
       rw [AUTH.handle_E_Deliver.eq_def]
       dsimp only
       cases an
@@ -1644,8 +1642,8 @@ private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
             HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
           rw [KEY.handle_E_ToBob.eq_def]
           dsimp only
-          simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-            HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hdelN rfl]
+          simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+            HProg.eval_map, HProg.eval_pure, hdelN rfl]
         · have habT : abD' = true := htbEq.symm
           have hdelT : abD = true := hdel.trans habT
           subst habT; subst hdelT
@@ -1675,7 +1673,7 @@ private theorem idealSim_stepN_ba (e : (AUTHR.E (BobMsg n)).Port)
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
       rw [AUTHR.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
     · have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
@@ -1683,7 +1681,7 @@ private theorem idealSim_stepN_ba (e : (AUTHR.E (BobMsg n)).Port)
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
       rw [AUTHR.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
   · dsimp only [idealSys, HSystem.besideR, post_secure.sim.hsys]
     rw [post_secure.sim.handle__part__part__part_ba_E_Deliver.eq_def]
@@ -1707,7 +1705,7 @@ private theorem idealSim_stepN_ba (e : (AUTHR.E (BobMsg n)).Port)
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
         AUTHR.hsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
-        HProg.eval_bind, HProg.eval_pure]
+        HProg.eval_bind]
       rw [AUTHR.handle_E_Deliver.eq_def]
       dsimp only
       cases ms
@@ -1735,7 +1733,7 @@ private theorem idealSim_stepN_ba (e : (AUTHR.E (BobMsg n)).Port)
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
         AUTHR.hsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
-        HProg.eval_bind, HProg.eval_pure]
+        HProg.eval_bind]
       rw [AUTHR.handle_E_Deliver.eq_def]
       dsimp only
       cases ms
@@ -1769,7 +1767,7 @@ private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
       rw [AUTHR.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
     · have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
@@ -1777,7 +1775,7 @@ private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
       rw [AUTHR.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
   · dsimp only [idealSys, HSystem.besideR, post_secure.sim.hsys]
     rw [post_secure.sim.handle__part__part__part_vb_E_Deliver.eq_def]
@@ -1802,7 +1800,7 @@ private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
         AUTHR.hsys, KEY.hsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
-        HProg.eval_bind, HProg.eval_pure]
+        HProg.eval_bind]
       rw [AUTHR.handle_E_Deliver.eq_def]
       dsimp only
       cases jd
@@ -1818,8 +1816,8 @@ private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
             HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
           rw [KEY.handle_E_ToAlice.eq_def]
           dsimp only
-          simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-            HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hdelN rfl]
+          simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+            HProg.eval_map, HProg.eval_pure, hdelN rfl]
         · have hdelT : vbD = true := hdel
           subst hdelT
           simp only [hsent, Bool.not_true, Bool.and_false, Bool.false_eq_true,
@@ -1843,7 +1841,7 @@ private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
         AUTHR.hsys, KEY.hsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
-        HProg.eval_bind, HProg.eval_pure]
+        HProg.eval_bind]
       rw [AUTHR.handle_E_Deliver.eq_def]
       dsimp only
       cases jd
@@ -1859,8 +1857,8 @@ private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
             HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
           rw [KEY.handle_E_ToAlice.eq_def]
           dsimp only
-          simp only [Option.isNone_none, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
-            HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hdelN rfl]
+          simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+            HProg.eval_map, HProg.eval_pure, hdelN rfl]
         · have hdelT : vbD = true := hdel
           subst hdelT
           simp only [hsent, Bool.not_true, Bool.and_false, Bool.false_eq_true,
@@ -2069,7 +2067,7 @@ private theorem idealSim_port_B_Start (q : (PostI n m k ℓ t).Q (.inl (.inr .St
         dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
           HSystem.par, KEY.hsys, idealBaseRel, qMid, RUN, runHandle]
         rw [KEY.handle_B_Start.eq_def]
-        simp only [hnSB, hrd, hmsF, Bool.not_false, Bool.not_true, Bool.true_and,
+        simp only [hrd, hmsF, Bool.not_false, Bool.not_true,
           Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, HProg.bind, HProg.whiskerL,
           HProg.eval_map, HProg.eval_pure, mapIdealH, mapIdealState]
         rw [tensorHom_def']
@@ -2188,7 +2186,7 @@ private theorem idealSim_port_B_Get_nomeas (q : (PostI n m k ℓ t).Q (.inl (.in
       subst hfB
       cases hpass : (bobFinish (ℓ := ℓ) sim.y sim.θ'
           (aliceMsg sim.x sim.θ sim.π sim.pa sim.au sim.θ')).1 <;>
-      · simp only [hms, hab, hpass, Bool.not_true, Bool.true_and, Bool.and_true, Bool.and_false,
+      · simp only [hms, hab, hpass, Bool.not_true, Bool.and_true, Bool.and_false,
           Bool.or_true, Bool.false_eq_true, ↓reduceIte, HProg.bind,
           HProg.whiskerL, HProg.eval_map, HProg.eval_pure, mapIdealH,
           mapIdealState, RunState.bKey, RunState.pass, RunState.finish, RunState.msg]
@@ -2206,7 +2204,7 @@ private theorem idealSim_port_B_Get_nomeas (q : (PostI n m k ℓ t).Q (.inl (.in
     subst hfB
     simp only [hmsF, Bool.not_false, Bool.and_true] at hMF
     cases stB
-    · simp only [hmsF, habF, Bool.not_false, Bool.and_true, hMF, Bool.false_and, Bool.and_false,
+    · simp only [hmsF, habF, Bool.not_false, Bool.and_true, hMF, Bool.and_false,
         Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.bind, HProg.whiskerL,
         HProg.eval_map, HProg.eval_pure, mapIdealH, mapIdealState]
       ideal_route_u
@@ -2254,9 +2252,9 @@ private theorem idealSim_port_qm_Take (q : (PostI n m k ℓ t).Q (.inr (.inl .Ta
     rw [QMEAS.handle_E_Take.eq_def]
     by_cases haS : (sn.1.aliceSent || sn.2.2.newStartA) = true <;> by_cases htk : sn.2.1.2.taken = true
     all_goals
-      simp only [haS, htk, Bool.not_false, Bool.not_true, Bool.true_and, Bool.false_and,
-        Bool.and_false, Bool.and_true, Bool.false_eq_true, Option.isNone_none, Option.isNone_some,
-        ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [haS, htk, Bool.not_false, Bool.not_true, Bool.false_and,
+        Bool.and_false, Bool.and_true, Bool.false_eq_true,
+        ↓reduceIte, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState]
       ideal_route_u_u
   · have hMF : ((normIdeal n m k ℓ t s).2.2.newStartB && (normIdeal n m k ℓ t s).2.1.2.ready &&
@@ -2275,9 +2273,9 @@ private theorem idealSim_port_qm_Take (q : (PostI n m k ℓ t).Q (.inr (.inl .Ta
     rw [QMEAS.handle_E_Take.eq_def]
     by_cases haS : (sn.1.aliceSent || sn.2.2.newStartA) = true <;> by_cases htk : sn.2.1.2.taken = true
     all_goals
-      simp only [haS, htk, Bool.not_false, Bool.not_true, Bool.true_and, Bool.false_and,
-        Bool.and_false, Bool.and_true, Bool.false_eq_true, Option.isNone_none, Option.isNone_some,
-        ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [haS, htk, Bool.not_false, Bool.not_true, Bool.false_and,
+        Bool.and_false, Bool.and_true, Bool.false_eq_true,
+        ↓reduceIte, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState]
       ideal_route_u
 
@@ -2306,7 +2304,7 @@ private theorem idealSim_port_qm_Put (q : (PostI n m k ℓ t).Q (.inr (.inl .Put
       HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
     rw [QMEAS.handle_E_Put.eq_def]
     simp only [hrd, Bool.not_true, Bool.or_true, Bool.false_eq_true, Bool.false_and, ↓reduceIte,
-      HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure,
+      HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure,
       mapIdealH, mapIdealState]
     ideal_route_L_u
   · have hMF : ((normIdeal n m k ℓ t s).2.2.newStartB && (normIdeal n m k ℓ t s).2.1.2.ready &&
@@ -2326,7 +2324,7 @@ private theorem idealSim_port_qm_Put (q : (PostI n m k ℓ t).Q (.inr (.inl .Put
     by_cases hrd : sn.2.1.2.ready = true
     all_goals
       simp only [hrd, Bool.not_false, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-        HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure,
+        HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure,
         mapIdealH, mapIdealState]
       ideal_route_L
 
@@ -2355,7 +2353,7 @@ private theorem idealSim_port_qm_Pass (q : (PostI n m k ℓ t).Q (.inr (.inl .Pa
       HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
     rw [QMEAS.handle_E_Pass.eq_def]
     simp only [hrd, Bool.not_true, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure,
+      HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure,
       mapIdealH, mapIdealState]
     ideal_route_u_u
   · have hMF : ((normIdeal n m k ℓ t s).2.2.newStartB && (normIdeal n m k ℓ t s).2.1.2.ready &&
@@ -2375,9 +2373,9 @@ private theorem idealSim_port_qm_Pass (q : (PostI n m k ℓ t).Q (.inr (.inl .Pa
     by_cases haS : (sn.1.aliceSent || sn.2.2.newStartA) = true <;>
       by_cases htk : sn.2.1.2.taken = true <;> by_cases hrd : sn.2.1.2.ready = true
     all_goals
-      simp only [haS, htk, hrd, Bool.not_false, Bool.not_true, Bool.true_and, Bool.false_and,
-        Bool.and_false, Bool.and_true, Bool.false_eq_true, Option.isNone_none, Option.isNone_some,
-        ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [haS, htk, hrd, Bool.not_false, Bool.not_true, Bool.false_and,
+        Bool.and_false, Bool.and_true, Bool.false_eq_true,
+        ↓reduceIte, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState]
       ideal_route_u
 
@@ -2405,7 +2403,7 @@ private theorem idealSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       simp only [hM, Bool.or_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR,
         HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
       rw [AUTH.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         RunState.msg]
       ideal_route_u_u
@@ -2423,7 +2421,7 @@ private theorem idealSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       simp only [hMF, Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind,
         HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
       rw [AUTH.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         RunState.msg]
       ideal_route_u
@@ -2450,7 +2448,7 @@ private theorem idealSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
         HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
       rw [AUTH.handle_E_Deliver.eq_def]
       simp only [hbaF, hanF, habF, Option.isSome_none, Bool.false_and, Bool.and_false, Bool.or_false,
-        Bool.false_eq_true, ↓reduceIte, HProg.interp,
+        Bool.false_eq_true, ↓reduceIte,
         HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, mapIdealH,
         mapIdealState]
       ideal_route_u_u
@@ -2482,12 +2480,12 @@ private theorem idealSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
         · have habF : sn.1.abDone = false := Bool.eq_false_iff.mpr hab
           have hfB : sn.2.2.forB = none := by rw [hfBEq, habF]; rfl
           rw [htbEq, habF]
-          simp only [han', Bool.not_false, Bool.and_true, Bool.or_true, Bool.false_and,
+          simp only [han', Bool.not_false, Bool.and_true,
             Option.isSome_some, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
             HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
           rw [KEY.handle_E_ToBob.eq_def]
           simp only [han', habF, hfB, Option.isNone_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-            HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+            HProg.bind, HProg.whiskerL, HProg.eval_map,
             HProg.eval_pure, mapIdealH, mapIdealState]
           ideal_route_u
       · have han'F : (sn.1.answered || (sn.2.2.newGetA && sn.1.baDone)) = false := Bool.eq_false_iff.mpr han'
@@ -2521,7 +2519,7 @@ private theorem idealSim_port_ba (e : (AUTHR.E (BobMsg n)).Port)
       simp only [hM, Bool.or_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
         HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
       rw [AUTHR.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       ideal_route_u_u
     · have hMF : ((normIdeal n m k ℓ t s).2.2.newStartB && (normIdeal n m k ℓ t s).2.1.2.ready &&
@@ -2538,7 +2536,7 @@ private theorem idealSim_port_ba (e : (AUTHR.E (BobMsg n)).Port)
       simp only [hMF, Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind,
         HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
       rw [AUTHR.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       ideal_route_u
   · by_cases hM : ((normIdeal n m k ℓ t s).2.2.newStartB && (normIdeal n m k ℓ t s).2.1.2.ready &&
@@ -2557,7 +2555,7 @@ private theorem idealSim_port_ba (e : (AUTHR.E (BobMsg n)).Port)
         HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
       rw [AUTHR.handle_E_Deliver.eq_def]
       simp only [Option.isSome_some, Bool.false_and, Bool.or_true, Bool.false_eq_true, ↓reduceIte,
-        HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure,
+        HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure,
         mapIdealH, mapIdealState]
       ideal_route_u_u
     · have hMF : ((normIdeal n m k ℓ t s).2.2.newStartB && (normIdeal n m k ℓ t s).2.1.2.ready &&
@@ -2611,7 +2609,7 @@ private theorem idealSim_port_vb (e : (AUTHR.E Bool).Port)
       simp only [hM, Bool.or_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR,
         HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
       rw [AUTHR.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         RunState.pass, RunState.finish, RunState.msg]
       ideal_route_u_u
@@ -2629,7 +2627,7 @@ private theorem idealSim_port_vb (e : (AUTHR.E Bool).Port)
       simp only [hMF, Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind,
         HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
       rw [AUTHR.handle_E_Read.eq_def]
-      simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+      simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         RunState.pass, RunState.finish, RunState.msg]
       ideal_route_u
@@ -2657,7 +2655,7 @@ private theorem idealSim_port_vb (e : (AUTHR.E Bool).Port)
         HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
       rw [AUTHR.handle_E_Deliver.eq_def]
       simp only [habF, hjdF, htaF, Option.isSome_none, Bool.false_and, Bool.and_false, Bool.or_false,
-        Bool.false_eq_true, ↓reduceIte, HProg.interp,
+        Bool.false_eq_true, ↓reduceIte,
         HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, mapIdealH,
         mapIdealState]
       ideal_route_u_u
@@ -2686,12 +2684,12 @@ private theorem idealSim_port_vb (e : (AUTHR.E Bool).Port)
           ideal_route_u
         · have htaF : sn.1.toAlice = false := Bool.eq_false_iff.mpr hta
           have hfA : sn.2.2.forA = none := by rw [hfAEq, htaF]; rfl
-          simp only [hjd', htaF, Bool.not_false, Bool.and_true, Bool.or_true, Bool.false_and,
+          simp only [hjd', htaF, Bool.not_false, Bool.and_true,
             Option.isSome_some, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
             HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
           rw [KEY.handle_E_ToAlice.eq_def]
           simp only [hjd', htaF, hfA, Option.isNone_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-            HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
+            HProg.bind, HProg.whiskerL, HProg.eval_map,
             HProg.eval_pure, mapIdealH, mapIdealState]
           ideal_route_u
       · have hjd'F : (sn.1.judged || (sn.2.2.newGetB && sn.1.abDone)) = false := Bool.eq_false_iff.mpr hjd'
