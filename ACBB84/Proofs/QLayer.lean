@@ -1,386 +1,597 @@
 /-
-# The quantum layer of BB84 is secure (`qlayer_secure`)
+# The quantum layer of BB84 is secure (`qlayer_secure_holds`)
 
-The real world (Alice and Bob on the insecure channel `QCHAN`) simulates the ideal one (`QMEAS`, Eve's attacks
-through `sim`). The simulation is assembled from one leaf per party (`ACHelpers.Core.Leaves`): Alice's and Bob's by
-`hom_attach_of_ports`, Eve's by `attach_hom_of_ports` (ac-helpers `Target.Leaf`, `Target.LeafE`), each closed port by
-port on the substituted code (`QCode.interp`) with the positional laws of `Target.QNorm`. Every leaf maps states by
-one map `M`: the ideal resource's fields to the channel's (`F`: something was sent if Alice prepared or Eve took),
-and its quantum fields to the channel's, the wire prepared in front (`Φ`: Alice's qubits if she prepared and Eve did
-not take them, the vacuum otherwise). The two coherence equations between the leaves are then coherence around `M`.
+Fuses the real world (`qlayer` on `QCHAN`) and the ideal world (`qlayer_secure.sim` on `QMEAS`) into
+two flat `HSystem`s via `HSystem.besideL` / `HSystem.besideR` / `HSystem.relabel`, then proves exact
+simulation via ONE `HSystem.hom_of_ports` on plain `QMEAS.State` / `QCHAN.State` structures:
+  `F s := ⟨s.prepared.isSome || s.taken, s.taken, s.ready, s.measured⟩`,
+with quantum map preparing `wire s.prepared s.taken` (Alice's BB84 qubits if prepared and not yet taken,
+vacuum otherwise) in front of `inbox`.
 
-Availability is one converter simulation: the claim's adapter is a relay (one benign question, `Flush`), so `sim`
-after the channel's blocker reads the same register as the ideal blocker.
+Availability (`qlayer_available`) follows from `qlayer_secure_dist` plus a 3-port `HSystem.hom_of_ports`
+equating `forwardM` on `QMEAS` with `forward ∘ zeta` on `idealSys` (`sim` on `QMEAS`).
 -/
-import ACBB84.Specs
-import ACHelpers
+import ACBB84.Proofs.Helpers
 
-open AcSpec ACLang ACQuantum ACQuantum.BB84 CategoryTheory MonoidalCategory
+open AcSpec ACLang ACQuantum ACQuantum.BB84 ACQuantum.QSys ACBB84.Proofs
+open CategoryTheory MonoidalCategory Matrix Kronecker MatrixMap
 
 namespace ACBB84.QLayer
 
 noncomputable section
 
-/-- the real channel's wire, from what Alice prepared and whether Eve took it -/
-def wire (n : ℕ) : Option (Bits n × Bits n) → Bool → (𝟙_ QSys ⟶ Qubits n)
+variable (n : ℕ)
+
+/-- The real channel's wire, reconstructed from `QMEAS`'s `prepared` and `taken`. -/
+def wire : Option (Bits n × Bits n) → Bool → (𝟙_ QSys ⟶ Qubits n)
   | some (x, θ), false => prepBB84 x θ
   | _, _ => vacuum n
 
-@[reducible] noncomputable def mH (n : ℕ) : AC.Relabel (QMEAS.H n).iface ((QMEAS.A n).iface ⊕ᵢ (QMEAS.B n).iface) :=
-  { f := fun x => match x with | .inl a => .inl a | .inr b => .inr b,
-    hIn := fun j => by rcases j with j | j <;> rfl, hOut := fun j => by rcases j with j | j <;> rfl }
+/-- Classical state map from `QMEAS.State n` to `QCHAN.State n`. -/
+def mapState (s : QMEAS.State n) : QCHAN.State n :=
+  ⟨s.prepared.isSome || s.taken, s.taken, s.ready, s.measured⟩
 
-variable (n : ℕ)
+/-! ## Fusing the real world (`qlayer` on `QCHAN`) into one flat `HSystem` -/
 
-/-- the real channel's fields, from the ideal resource's -/
-abbrev F (v : Vals (QMEAS.Fields n)) : Vals (QCHAN.Fields n) := (v.1.isSome || v.2.1, v.2.1, v.2.2.1, v.2.2.2.1, ⟨⟩)
-/-- the real channel's quantum fields, from the ideal resource's: the wire prepared in front -/
-abbrev Φ (v : Vals (QMEAS.Fields n)) : ctx (QMEAS.QFields n) ⟶ ctx (QCHAN.QFields n) :=
-  intro [] (QMEAS.QFields n) (wire n v.1 v.2.1)
+private abbrev qmAssocIn : QRelabel (QCHAN.O n) ((QCHAN.A n).sum ((QCHAN.B n).sum (QCHAN.E n))) where
+  f | .inl a => .inl (.inl a) | .inr (.inl b) => .inl (.inr b) | .inr (.inr e) => .inr e
+  hQ j := by rcases j with a | b | e <;> rfl
+  hqIn j := by rcases j with a | b | e <;> rfl
+  hA j := by rcases j with a | b | e <;> rfl
+  hqOut j := by rcases j with a | b | e <;> rfl
 
-abbrev R₁ := (QMEAS.hres n).restrictL.restrictL
-abbrev X := (QCHAN.hres n).restrictL.restrictL
-abbrev FA : Vals (QMEAS.Fields n) → Vals qlayer.alice.Fields × Vals (QCHAN.Fields n) := fun v => (⟨⟩, F n v)
+private abbrev qmMidSwap :
+    QRelabel ((QMEAS.A n).sum ((QCHAN.B n).sum (QCHAN.E n)))
+      ((QCHAN.B n).sum ((QMEAS.A n).sum (QCHAN.E n))) where
+  f | .inl b => .inr (.inl b) | .inr (.inl a) => .inl a | .inr (.inr e) => .inr (.inr e)
+  hQ j := by rcases j with b | a | e <;> rfl
+  hqIn j := by rcases j with b | a | e <;> rfl
+  hA j := by rcases j with b | a | e <;> rfl
+  hqOut j := by rcases j with b | a | e <;> rfl
 
-/-- A leaf's port, before splitting on the fields' values: the codes substituted and the placements unfolded, once. -/
-local syntax "qlayer_unfold" "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
-local macro_rules
-  | `(tactic| qlayer_unfold [$ls,*]) => `(tactic| simp only [$ls,*, QCode.interp, QCode.askI, QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.toProg, QCode.toProg_bind, QCode.extend_bind,
-    AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil,
-    wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
-    Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
-    Iso.refl_hom, Iso.refl_inv, MonoidalCategory.whiskerLeft_id, Category.comp_id, backMap_id,
-    pick, leave, whiskerRightIso_hom, whiskerRightIso_inv, toFront_nil_inv, backMap_cons, id_whiskerRight,
-    Iso.hom_inv_id_assoc, Iso.hom_inv_id])
+private abbrev qmOut :
+    QRelabel ((QMEAS.B n).sum ((QMEAS.A n).sum (QCHAN.E n))) ((QMEAS.H n).sum (QCHAN.E n)) where
+  f | .inl (.inl a) => .inr (.inl a) | .inl (.inr b) => .inl b | .inr e => .inr (.inr e)
+  hQ j := by rcases j with (a | b) | e <;> rfl
+  hqIn j := by rcases j with (a | b) | e <;> rfl
+  hA j := by rcases j with (a | b) | e <;> rfl
+  hqOut j := by rcases j with (a | b) | e <;> rfl
 
-def leafA : AC.Resource.Hom (R₁ n).res (AC.attach (qlayer.alice n) (X n).res) := by
-  refine hom_attach_of_ports (R₁ n) (qlayer.alice.hconv n) (X n) (FA n) (Φ n) ?init ?port
-  case init =>
-    simp only [R₁, X, HRes.restrictL, QMEAS.hres, QCHAN.hres, qlayer.alice.hconv, HConv.conv,
-      HRes.res, leafMap]
-    rw [QMEAS.init_eq, QCHAN.init_eq, qlayer.alice.init_eq]
-    simp only [QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, Category.assoc, writeAll_readE, writeAll_readE_assoc]
-    simp only [writeAll_nil, Φ, F, wire, intro_cons, intro_whiskerLeft_assoc, join, Iso.symm_inv, appendIso,
-      id_tensorHom, id_whiskerRight, Category.comp_id, MonoidalCategory.whiskerLeft_comp,
-      Option.isSome_none, Bool.or_false, Iso.symm_hom]
-    monoidal
+/-- The real world fused: `QCHAN`, with `qlayer.alice` on `A` and `qlayer.bob` on `B`. -/
+abbrev realSys : HSystem (QIface.empty (C := QSys)) ((QMEAS.H n).sum (QCHAN.E n)) :=
+  ((HSystem.besideL (qlayer.bob.hsys n)
+      ((HSystem.besideL (qlayer.alice.hsys n) ((QCHAN.hsys n).relabel (qmAssocIn n))).relabel
+        (qmMidSwap n))).relabel (qmOut n))
+
+/-- The ideal world fused: `QMEAS`, with `qlayer_secure.sim` on `E`. -/
+abbrev idealSys : HSystem (QIface.empty (C := QSys)) ((QMEAS.H n).sum (QCHAN.E n)) :=
+  HSystem.besideR (qlayer_secure.sim.hsys n) (QMEAS.hsys n)
+
+/-! ## Bridging the fused `HSystem`s to the categorical real and ideal worlds -/
+
+private def realFusedHom :
+    AC.Resource.Hom ((realSys n).res.restrict (QIface.sumRelabel (QMEAS.H n) (QCHAN.E n)))
+      (AC.attach ((qlayer n).parL (QCHAN.E n).iface) (QCHAN n).toRes) := by
+  let ρin : AC.Relabel (QCHAN.H n).iface ((QCHAN.A n).iface ⊕ᵢ (QCHAN.B n).iface) :=
+    { f := fun | .inl a => .inl a | .inr b => .inr b,
+      hIn := fun x => by cases x <;> rfl, hOut := fun x => by cases x <;> rfl }
+  let ρout : AC.Relabel ((QMEAS.A n).iface ⊕ᵢ (QMEAS.B n).iface) (QMEAS.H n).iface :=
+    { f := id, hIn := fun x => by cases x <;> rfl, hOut := fun x => by cases x <;> rfl }
+  have hql : qlayer n =
+      (AC.Converter.relay ρin).comp
+      ((((qlayer.alice n).parL (QCHAN.B n).iface).comp
+        (AC.Converter.parR (QMEAS.A n).iface (qlayer.bob n))).comp
+        (AC.Converter.relay ρout)) := by
+    rw [qlayer]; rfl
+  rw [hql]
+  let R0 := (QCHAN.hsys n).relabel (qmAssocIn n)
+  let R1 := HSystem.besideL (qlayer.alice.hsys n) R0
+  let R2 := R1.relabel (qmMidSwap n)
+  let R3 := HSystem.besideL (qlayer.bob.hsys n) R2
+  let Z0 := (QCHAN n).toRes.restrict (AC.Relabel.sum ρin (AC.Relabel.id (QCHAN.E n).iface))
+  let h0 : AC.Resource.Iso
+      (R0.res.restrict (QIface.sumRelabel (QCHAN.A n) ((QCHAN.B n).sum (QCHAN.E n))))
+      ((Z0.restrict (AC.Relabel.assoc (QCHAN.A n).iface (QCHAN.B n).iface (QCHAN.E n).iface)).restrict
+        (AC.Relabel.sum (AC.Relabel.id _) (QIface.sumRelabel' (QCHAN.B n) (QCHAN.E n)))) :=
+    (((HSystem.relabelIso (QCHAN.hsys n) (qmAssocIn n)).restrict _).trans
+      (AC.restrictRestrictIso _ _ _)).trans
+    (((AC.restrictCongrIso _ _ (fun j => by rcases j with a | b | e <;> rfl) _).trans
+      ((AC.restrictRestrictIso _ _ _).symm)).trans
+    ((((unsumIso (QCHAN.res n)).restrict _).trans
+      ((AC.restrictRestrictIso _ _ _).symm)).trans
+      ((AC.restrictRestrictIso _ _ _).symm)))
+  let h1 : AC.Resource.Hom
+      (R1.res.restrict (QIface.sumRelabel (QMEAS.A n) ((QCHAN.B n).sum (QCHAN.E n))))
+      (AC.attach ((qlayer.alice n).parL ((QCHAN.B n).sum (QCHAN.E n)).iface)
+        ((Z0.restrict (AC.Relabel.assoc (QCHAN.A n).iface (QCHAN.B n).iface (QCHAN.E n).iface)).restrict
+          (AC.Relabel.sum (AC.Relabel.id _) (QIface.sumRelabel' (QCHAN.B n) (QCHAN.E n))))) :=
+    (HSystem.besideLHom (qlayer.alice.hsys n) R0).comp (AC.Resource.Iso.under _ h0).toHom
+  let hpass := AC.parLPassIso (qlayer.alice n) (QIface.sumRelabel' (QCHAN.B n) (QCHAN.E n))
+    (Z0.restrict (AC.Relabel.assoc (QCHAN.A n).iface (QCHAN.B n).iface (QCHAN.E n).iface))
+  let hpar := AC.parLParLIso (qlayer.alice n) (QCHAN.B n).iface (QCHAN.E n).iface Z0
+  let mMid : AC.Relabel ((QMEAS.A n).iface ⊕ᵢ ((QCHAN.B n).sum (QCHAN.E n)).iface)
+      ((QCHAN.B n).iface ⊕ᵢ ((QMEAS.A n).sum (QCHAN.E n)).iface) :=
+    { f := fun | .inl b => .inr (.inl b) | .inr (.inl a) => .inl a | .inr (.inr e) => .inr (.inr e),
+      hIn := fun j => by rcases j with b | a | e <;> rfl,
+      hOut := fun j => by rcases j with b | a | e <;> rfl }
+  let h1' : AC.Resource.Hom
+      (R2.res.restrict (QIface.sumRelabel (QCHAN.B n) ((QMEAS.A n).sum (QCHAN.E n))))
+      (((AC.attach (((qlayer.alice n).parL (QCHAN.B n).iface).parL (QCHAN.E n).iface) Z0).restrict
+          (AC.Relabel.midSwap (QMEAS.A n).iface (QCHAN.B n).iface (QCHAN.E n).iface)).restrict
+        (AC.Relabel.sum (AC.Relabel.id _) (QIface.sumRelabel' (QMEAS.A n) (QCHAN.E n)))) :=
+    ((((HSystem.relabelIso R1 (qmMidSwap n)).restrict _).trans
+      (AC.restrictRestrictIso _ _ _)).trans
+      ((AC.restrictCongrIso _ ((QIface.sumRelabel (QMEAS.A n) ((QCHAN.B n).sum (QCHAN.E n))).comp mMid)
+          (fun j => by rcases j with b | a | e <;> rfl) _).trans
+        (AC.restrictRestrictIso _ _ _).symm)).toHom.comp
+    (((h1.comp hpass.toHom).restrict mMid).comp
+      (((AC.restrictRestrictIso _ _ _).trans
+        ((AC.restrictCongrIso _
+            ((AC.Relabel.assocInv (QMEAS.A n).iface (QCHAN.B n).iface (QCHAN.E n).iface).comp
+              ((AC.Relabel.midSwap (QMEAS.A n).iface (QCHAN.B n).iface (QCHAN.E n).iface).comp
+                (AC.Relabel.sum (AC.Relabel.id _) (QIface.sumRelabel' (QMEAS.A n) (QCHAN.E n)))))
+            (fun j => by rcases j with b | a | e <;> rfl) _).trans
+          ((AC.restrictRestrictIso _ _ _).symm))).trans
+        ((hpar.symm.restrict _).trans
+          (AC.restrictRestrictIso _ _ _).symm)).toHom)
+  let h2 := (HSystem.besideLHom (qlayer.bob.hsys n) R2).comp (AC.Resource.Hom.under _ h1')
+  let hpass2 := AC.parLPassIso (qlayer.bob n) (QIface.sumRelabel' (QMEAS.A n) (QCHAN.E n))
+    ((AC.attach (((qlayer.alice n).parL (QCHAN.B n).iface).parL (QCHAN.E n).iface) Z0).restrict
+      (AC.Relabel.midSwap (QMEAS.A n).iface (QCHAN.B n).iface (QCHAN.E n).iface))
+  let hpar2 := AC.parRParLIso (qlayer.bob n) (QMEAS.A n).iface (QCHAN.E n).iface
+    (AC.attach (((qlayer.alice n).parL (QCHAN.B n).iface).parL (QCHAN.E n).iface) Z0)
+  let mEnd : AC.Relabel ((QMEAS.B n).iface ⊕ᵢ ((QMEAS.A n).sum (QCHAN.E n)).iface)
+      ((QMEAS.H n).iface ⊕ᵢ (QCHAN.E n).iface) :=
+    { f := fun | .inl (.inl a) => .inr (.inl a) | .inl (.inr b) => .inl b | .inr e => .inr (.inr e),
+      hIn := fun j => by rcases j with (a | b) | e <;> rfl,
+      hOut := fun j => by rcases j with (a | b) | e <;> rfl }
+  let hmid : AC.Resource.Hom
+      ((realSys n).res.restrict (QIface.sumRelabel (QMEAS.H n) (QCHAN.E n)))
+      ((AC.attach ((AC.Converter.parR (QMEAS.A n).iface (qlayer.bob n)).parL (QCHAN.E n).iface)
+        (AC.attach (((qlayer.alice n).parL (QCHAN.B n).iface).parL (QCHAN.E n).iface) Z0)).restrict
+        (AC.Relabel.sum ρout (AC.Relabel.id (QCHAN.E n).iface))) :=
+    ((((HSystem.relabelIso R3 (qmOut n)).restrict _).trans
+      (AC.restrictRestrictIso _ _ _)).trans
+      ((AC.restrictCongrIso _ ((QIface.sumRelabel (QMEAS.B n) ((QMEAS.A n).sum (QCHAN.E n))).comp mEnd)
+          (fun j => by rcases j with (a | b) | e <;> rfl) _).trans
+        (AC.restrictRestrictIso _ _ _).symm)).toHom.comp
+    (((h2.comp hpass2.toHom).restrict mEnd).comp
+      (((AC.restrictRestrictIso _ _ _).trans
+        ((AC.restrictCongrIso _
+            ((AC.Relabel.midSwapInv (QMEAS.A n).iface (QMEAS.B n).iface (QCHAN.E n).iface).comp
+              (AC.Relabel.sum ρout (AC.Relabel.id (QCHAN.E n).iface)))
+            (fun j => by rcases j with (a | b) | e <;> rfl) _).trans
+          ((AC.restrictRestrictIso _ _ _).symm))).trans
+        (hpar2.symm.restrict _)).toHom)
+  let hcomp1 := AC.compParLIso (AC.Converter.relay ρin)
+    ((((qlayer.alice n).parL (QCHAN.B n).iface).comp
+      (AC.Converter.parR (QMEAS.A n).iface (qlayer.bob n))).comp (AC.Converter.relay ρout))
+    (QCHAN.E n).iface (QCHAN n).toRes
+  let hrel1 := AC.relayParLIso ρin (QCHAN.E n).iface (QCHAN n).toRes
+  let hcomp2 := AC.compParLIso
+    (((qlayer.alice n).parL (QCHAN.B n).iface).comp (AC.Converter.parR (QMEAS.A n).iface (qlayer.bob n)))
+    (AC.Converter.relay ρout) (QCHAN.E n).iface Z0
+  let hcomp3 := AC.compParLIso ((qlayer.alice n).parL (QCHAN.B n).iface)
+    (AC.Converter.parR (QMEAS.A n).iface (qlayer.bob n)) (QCHAN.E n).iface Z0
+  let hrel2 := AC.relayParLIso ρout (QCHAN.E n).iface
+    (AC.attach ((AC.Converter.parR (QMEAS.A n).iface (qlayer.bob n)).parL (QCHAN.E n).iface)
+      (AC.attach (((qlayer.alice n).parL (QCHAN.B n).iface).parL (QCHAN.E n).iface) Z0))
+  exact hmid.comp (hrel2.symm.toHom.comp ((AC.Resource.Iso.under _ hcomp3.symm).toHom.comp
+    (hcomp2.symm.toHom.comp ((AC.Resource.Iso.under _ hrel1.symm).toHom.comp hcomp1.symm.toHom))))
+
+private def idealFusedHom :
+    AC.Resource.Hom ((idealSys n).res.restrict (QIface.sumRelabel (QMEAS.H n) (QCHAN.E n)))
+      (AC.attach (AC.Converter.parR (QMEAS.H n).iface
+        ((qlayer_secure.sim n).comp (AC.Converter.relay { f := id, hIn := fun _ => rfl, hOut := fun _ => rfl })))
+        (QMEAS n).toRes) := by
+  let idRel : AC.Relabel (QCHAN.E n).iface (QCHAN.E n).iface :=
+    { f := id, hIn := fun _ => rfl, hOut := fun _ => rfl }
+  let h0 := HSystem.besideRHom (qlayer_secure.sim.hsys n) (QMEAS.hsys n)
+  let h1 := (AC.Resource.Iso.under (AC.Converter.parR (QMEAS.H n).iface (qlayer_secure.sim n))
+    (unsumIso (QMEAS.res n))).toHom
+  let h2 := (AC.restrictIdIso (AC.Relabel.sum (AC.Relabel.id (QMEAS.H n).iface) idRel)
+    (fun j => by rcases j with h | e <;> rfl)
+    (AC.attach (AC.Converter.parR (QMEAS.H n).iface (qlayer_secure.sim n)) (QMEAS n).toRes)).symm.toHom
+  let h3 := (AC.relayParRIso idRel (QMEAS.H n).iface
+    (AC.attach (AC.Converter.parR (QMEAS.H n).iface (qlayer_secure.sim n)) (QMEAS n).toRes)).symm.toHom
+  let h4 := (AC.compParRIso (qlayer_secure.sim n) (AC.Converter.relay idRel) (QMEAS.H n).iface
+    (QMEAS n).toRes).symm.toHom
+  exact h0.comp (h1.comp (h2.comp (h3.comp h4)))
+
+/-! ## The single `HSystem.hom_of_ports` simulation (`idealSys ⟶ realSys`) -/
+
+/-- Pure quantum part of the state map: prepares `wire s.prepared s.taken` beside `inbox`. -/
+private def simQ (s : QMEAS.State n) : (idealSys n).Q ⟶ (realSys n).Q :=
+  (wire n s.prepared s.taken ▷ Qubits n) ≫
+    (λ_ (Qubits n ⊗ Qubits n)).inv ≫ (λ_ (𝟙_ QSys ⊗ (Qubits n ⊗ Qubits n))).inv
+
+/-- State map from `idealSys` (`Unit × QMEAS.State n`) to `realSys` (`Unit × (Unit × QCHAN.State n)`). -/
+private def simH : (idealSys n).S → ((idealSys n).Q ⟶ AC.reg QSys (realSys n).S ⊗ (realSys n).Q) :=
+  letI := (realSys n).canS
+  fun ⟨_, s⟩ => simQ n s ≫ writeP ((), ((), mapState n s)) (realSys n).Q
+
+private theorem simH_rhs (j : ((QMEAS.H n).sum (QCHAN.E n)).Port)
+    (q : ((QMEAS.H n).sum (QCHAN.E n)).Q j) (s : QMEAS.State n) :
+    letI := ((QMEAS.H n).sum (QCHAN.E n)).canQ j
+    letI := ((QMEAS.H n).sum (QCHAN.E n)).canA j
+    letI := (realSys n).canS
+    (writeQ q (((QMEAS.H n).sum (QCHAN.E n)).qIn j) ⊗ₘ simH n ((), s)) ≫ (realSys n).stepM j =
+      ((((QMEAS.H n).sum (QCHAN.E n)).qInObj j) ◁ simQ n s) ≫
+        ((realSys n).handle j q ((), ((), mapState n s))).eval
+          (fun r => writeQ r.1 (((QMEAS.H n).sum (QCHAN.E n)).qOut j) ⊗ₘ writeP r.2 (realSys n).Q) := by
+  dsimp only
+  let _ := ((QMEAS.H n).sum (QCHAN.E n)).canQ j
+  let _ := ((QMEAS.H n).sum (QCHAN.E n)).canA j
+  let _ := (realSys n).canS
+  rw [simH, ← Category.id_comp (writeQ q _), ← tensorHom_comp_tensorHom, Category.assoc,
+    (realSys n).step_written j q ((), ((), mapState n s)), MonoidalCategory.id_tensorHom]
+
+/-- Unfold all `QState` / `qInObj` / `qOutObj` aliases in `QLayer` before running `hom_ext_*` + `qroute_simp`. -/
+local macro "qlayer_dsimp" : tactic =>
+  `(tactic| dsimp only [QMEAS.QState, QCHAN.QState, qlayer.alice.QState, qlayer.bob.QState,
+      qlayer_secure.sim.QState, forward.QState, forwardM.QState,
+      QIface.qInObj, QIface.qOutObj, QIface.sum, QIface.ofCIface, qObj,
+      QMEAS.H, QMEAS.A, QMEAS.B, QMEAS.E, QCHAN.A, QCHAN.B, QCHAN.E,
+      forward.out, forwardM.out, cod, wire])
+
+local macro "qlayer_qroute_unit" : tactic =>
+  `(tactic| ((try qlayer_dsimp); refine hom_ext_unit ?_; qroute_simp))
+
+local macro "qlayer_qroute_u" : tactic =>
+  `(tactic| ((try qlayer_dsimp); refine hom_ext_triple fun ⟨⟩ ⟨⟩ ⟨⟩ ⟨⟩ q₁ q₂ => ?_; qroute_simp))
+
+local macro "qlayer_qroute_q" : tactic =>
+  `(tactic| ((try qlayer_dsimp); refine hom_ext_triple fun p₁ p₂ ⟨⟩ ⟨⟩ q₁ q₂ => ?_; qroute_simp))
+
+local macro "qlayer_qroute_l" : tactic =>
+  `(tactic| ((try qlayer_dsimp); refine hom_ext_triple_l fun ⟨⟩ ⟨⟩ ⟨⟩ ⟨⟩ q₁ q₂ => ?_; qroute_simp))
+
+private theorem simHom_init :
+    (idealSys n).init.eval (simH n) = (realSys n).initM := by
+  dsimp only [idealSys, realSys, HSystem.besideR, HSystem.besideL, HSystem.relabel, HSystem.initM]
+  rw [QMEAS.init, QCHAN.init, qlayer.alice.init, qlayer.bob.init, qlayer_secure.sim.init]
+  simp only [HProg.bind, HProg.whiskerR, HProg.whiskerL,
+    HProg.eval_map, HProg.eval_pure,
+    simH, simQ, wire, mapState, Option.isSome_none, Bool.or_false]
+  qlayer_qroute_unit
+
+private def simHom : AC.Resource.Hom (idealSys n).res (realSys n).res := by
+  refine HSystem.hom_of_ports (idealSys n) (realSys n) (simH n) (simHom_init n) ?port
   case port =>
-    intro j q u
-    cases j
-    obtain ⟨⟨x, θ⟩, ⟨⟩⟩ := q
-    obtain ⟨p, t, r, m, ⟨⟩⟩ := u
-    simp only [R₁, X, Φ, F, HRes.restrictL, QMEAS.hres, QCHAN.hres, qlayer.alice.hconv]
-    rw [QMEAS.handle_A_Prepare_eq, qlayer.alice.handle_A_Prepare_eq, QCHAN.handle_A_Send_eq]
-    qlayer_unfold [wire, leafFinR_eq]
-    rcases p with _ | ⟨x', θ'⟩ <;> cases t <;>
-      simp only [Option.isNone_none, Option.isNone_some, Option.isSome_none, Option.isSome_some,
-        Bool.or_false, Bool.or_true, Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, wire, QCode.interp,
-        QCode.askI, QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.toProg, QCode.toProg_bind, QCode.extend_bind,
-        AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil,
-        leafFinR_eq, wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
-        Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
-        Iso.refl_hom, Iso.refl_inv, MonoidalCategory.whiskerLeft_id, Category.comp_id, backMap_nil, backMap_id,
-        pick, leave, whiskerRightIso_hom, whiskerRightIso_inv, toFront_nil_inv, backMap_cons, id_whiskerRight,
-        Iso.hom_inv_id_assoc, Iso.hom_inv_id] <;>
-      rw [askInIso_nil, askOutIso_nil] <;>
-      simp only [eqToHom_refl, Category.id_comp, dropAt_cons, intro_whiskerLeft_assoc, intro_dropAt_assoc]
+    intro j q ⟨⟨⟩, s⟩
+    rw [simH_rhs]
+    rcases s with ⟨prep, taken, ready, measured⟩
+    rcases j with (a | b) | e
+    · -- A.Prepare (x, θ)
+      cases a
+      rcases q with ⟨x, θ⟩
+      dsimp only [idealSys, realSys, HSystem.besideR, HSystem.besideL, HSystem.relabel,
+        QMEAS.hsys, QCHAN.hsys, qlayer.alice.hsys, qlayer.bob.hsys, qlayer_secure.sim.hsys,
+        qmOut, qmMidSwap, qmAssocIn]
+      rw [QMEAS.handle_A_Prepare.eq_def, qlayer.alice.handle_A_Prepare.eq_def]
+      simp only [HProg.interp, HProg.whiskerL, HProg.bind,
+        HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+      rw [QCHAN.handle_A_Send.eq_def]
+      cases prep <;> cases taken
+      all_goals
+        simp only [Option.isNone_none, Option.isNone_some, Option.isSome_none, Option.isSome_some,
+          Bool.or_false, Bool.or_true, Bool.false_eq_true,
+          Bool.not_false, Bool.not_true, ↓reduceIte,
+          HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+          simH, simQ, wire, mapState]
+        qlayer_qroute_u
+    · -- B.Measure θ'
+      cases b
+      dsimp only [idealSys, realSys, HSystem.besideR, HSystem.besideL, HSystem.relabel,
+        QMEAS.hsys, QCHAN.hsys, qlayer.alice.hsys, qlayer.bob.hsys, qlayer_secure.sim.hsys,
+        qmOut, qmMidSwap, qmAssocIn]
+      rw [QMEAS.handle_B_Measure.eq_def, qlayer.bob.handle_B_Measure.eq_def]
+      simp only [HProg.interp, HProg.whiskerL, HProg.bind,
+        HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+      rw [QCHAN.handle_B_Receive.eq_def]
+      cases ready <;> cases measured
+      · -- ready = false, measured = false
+        simp only [Bool.not_false, Bool.true_or, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+          HProg.interp, HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+          simH, simQ, wire, mapState]
+        qlayer_qroute_u
+      · -- ready = false, measured = true
+        simp only [Bool.not_false, Bool.true_or, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+          HProg.interp, HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+          simH, simQ, wire, mapState]
+        qlayer_qroute_u
+      · -- ready = true, measured = false (both sides run `measBB84 q` on `inbox`)
+        simp only [Bool.not_true, Bool.not_false, Bool.false_or, Bool.and_self, Bool.false_eq_true,
+          ↓reduceIte, HProg.interp, HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+          HProg.eval_meas, simH, simQ, wire, mapState, ← Category.assoc, AC.Register.comp_case]
+        qlayer_dsimp
+        let _ := (realSys n).canS
+        refine case_eq_of_factor
+          (p := (λ_ (𝟙_ QSys)).hom)
+          (q := (λ_ (Qubits n)).inv ≫ (wire n prep taken ▷ Qubits n) ≫
+            (λ_ (Qubits n ⊗ Qubits n)).inv ≫ (λ_ (𝟙_ QSys ⊗ (Qubits n ⊗ Qubits n))).inv)
+          ?_ ?_
+        · qlayer_qroute_u
+        · intro y; qlayer_qroute_l
+      · -- ready = true, measured = true
+        simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.and_false, Bool.false_eq_true,
+          ↓reduceIte, HProg.interp, HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+          simH, simQ, wire, mapState]
+        qlayer_qroute_u
+    · -- E.{Take, Put, Pass}
+      cases e
+      · -- E.Take
+        dsimp only [idealSys, realSys, HSystem.besideR, HSystem.besideL, HSystem.relabel,
+          QMEAS.hsys, QCHAN.hsys, qlayer.alice.hsys, qlayer.bob.hsys, qlayer_secure.sim.hsys,
+          qmOut, qmMidSwap, qmAssocIn]
+        rw [qlayer_secure.sim.handle_qc_E_Take.eq_def]
+        simp only [HProg.interp, HProg.whiskerL, HProg.bind,
+          HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+        rw [QMEAS.handle_E_Take.eq_def, QCHAN.handle_E_Take.eq_def]
+        cases prep <;> cases taken
+        all_goals
+          simp only [Option.isSome_none, Option.isSome_some,
+            Bool.or_false, Bool.or_true, Bool.false_and, Bool.true_and, Bool.false_eq_true,
+            Bool.not_false, Bool.not_true, ↓reduceIte,
+            HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+            simH, simQ, wire, mapState]
+          qlayer_qroute_u
+      · -- E.Put
+        dsimp only [idealSys, realSys, HSystem.besideR, HSystem.besideL, HSystem.relabel,
+          QMEAS.hsys, QCHAN.hsys, qlayer.alice.hsys, qlayer.bob.hsys, qlayer_secure.sim.hsys,
+          qmOut, qmMidSwap, qmAssocIn]
+        rw [qlayer_secure.sim.handle_qc_E_Put.eq_def]
+        simp only [HProg.interp, HProg.whiskerL, HProg.bind,
+          HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+        rw [QMEAS.handle_E_Put.eq_def, QCHAN.handle_E_Put.eq_def]
+        cases ready
+        all_goals
+          simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+            HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+            simH, simQ, wire, mapState]
+          qlayer_qroute_q
+      · -- E.Pass
+        dsimp only [idealSys, realSys, HSystem.besideR, HSystem.besideL, HSystem.relabel,
+          QMEAS.hsys, QCHAN.hsys, qlayer.alice.hsys, qlayer.bob.hsys, qlayer_secure.sim.hsys,
+          qmOut, qmMidSwap, qmAssocIn]
+        rw [qlayer_secure.sim.handle_qc_E_Pass.eq_def]
+        simp only [HProg.interp, HProg.whiskerL, HProg.bind,
+          HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+        rw [QMEAS.handle_E_Pass.eq_def, QCHAN.handle_E_Pass.eq_def]
+        cases prep <;> cases taken <;> cases ready
+        all_goals
+          simp only [Option.isSome_none, Option.isSome_some,
+            Bool.or_false, Bool.or_true, Bool.false_and, Bool.true_and, Bool.and_false,
+            Bool.false_eq_true, Bool.not_false, Bool.not_true, ↓reduceIte,
+            HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+            simH, simQ, wire, mapState]
+          qlayer_qroute_u
 
-def isoIdeal : AC.Resource.Iso ((AC.Resource.relabel (mH n) (QMEAS n).toRes.restrictL).restrictL) (R₁ n).res where
-  e := Iso.refl _
-  init := Category.comp_id _
-  step j := by
-    cases j
-    simp only [Iso.refl_hom, MonoidalCategory.whiskerLeft_id, Category.comp_id, Category.id_comp,
-      eqToHom_refl, id_whiskerRight]
-    rfl
+/-! ## Availability: `forwardM` on `QMEAS` equals `forward ∘ zeta` on `idealSys` (`sim` on `QMEAS`) -/
 
-abbrev R₁B := (QMEAS.hres n).restrictL.restrictR
-abbrev XB := (QCHAN.hres n).restrictL.restrictR
-abbrev FB : Vals (QMEAS.Fields n) → Vals qlayer.bob.Fields × Vals (QCHAN.Fields n) := fun v => (⟨⟩, F n v)
+private abbrev availIdeal :
+    HSystem (QIface.empty (C := QSys)) ((QMEAS.H n).sum (QIface.ofCIface (forwardM.out n))) :=
+  HSystem.besideR (forwardM.hsys n) (QMEAS.hsys n)
 
-def leafB : AC.Resource.Hom (R₁B n).res (AC.attach (qlayer.bob n) (XB n).res) := by
-  refine hom_attach_of_ports (R₁B n) (qlayer.bob.hconv n) (XB n) (FB n) (Φ n) ?init ?port
-  case init =>
-    simp only [R₁B, XB, HRes.restrictL, HRes.restrictR, QMEAS.hres, QCHAN.hres, qlayer.bob.hconv, HConv.conv,
-      HRes.res, leafMap]
-    rw [QMEAS.init_eq, QCHAN.init_eq, qlayer.bob.init_eq]
-    simp only [QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, Category.assoc, writeAll_readE, writeAll_readE_assoc]
-    simp only [writeAll_nil, Φ, F, wire, intro_cons, intro_whiskerLeft_assoc, join, Iso.symm_inv, appendIso,
-      id_tensorHom, id_whiskerRight, Category.comp_id, MonoidalCategory.whiskerLeft_comp,
-      Option.isSome_none, Bool.or_false, Iso.symm_hom]
-    monoidal
+private abbrev availReal :
+    HSystem (QIface.empty (C := QSys)) ((QMEAS.H n).sum (QIface.ofCIface (forward.out n))) :=
+  HSystem.besideR (forward.hsys n) (idealSys n)
+
+private abbrev flushRel :
+    QRelabel ((QMEAS.H n).sum (QIface.ofCIface (forward.out n)))
+      ((QMEAS.H n).sum (QIface.ofCIface (forwardM.out n))) where
+  f | .inl h => .inl h | .inr .Flush => .inr .Flush
+  hQ j := by rcases j with h | ⟨⟩ <;> rfl
+  hqIn j := by rcases j with h | ⟨⟩ <;> rfl
+  hA j := by rcases j with h | ⟨⟩ <;> rfl
+  hqOut j := by rcases j with h | ⟨⟩ <;> rfl
+
+private abbrev availReal' :
+    HSystem (QIface.empty (C := QSys)) ((QMEAS.H n).sum (QIface.ofCIface (forwardM.out n))) :=
+  (availReal n).relabel (flushRel n)
+
+private def availQ : (availIdeal n).Q ⟶ (availReal' n).Q :=
+  (λ_ (Qubits n)).hom ≫ (λ_ (Qubits n)).inv ≫ (λ_ (𝟙_ QSys ⊗ Qubits n)).inv
+
+private def availH : (availIdeal n).S →
+    ((availIdeal n).Q ⟶ AC.reg QSys (availReal' n).S ⊗ (availReal' n).Q) :=
+  letI := (availReal' n).canS
+  fun ⟨_, s⟩ => availQ n ≫ writeP ((), ((), s)) (availReal' n).Q
+
+private theorem availHom_init :
+    (availIdeal n).init.eval (availH n) = (availReal' n).initM := by
+  dsimp only [availIdeal, availReal', availReal, idealSys, HSystem.besideR, HSystem.relabel,
+    HSystem.initM]
+  rw [QMEAS.init, forwardM.init, forward.init, qlayer_secure.sim.init]
+  simp only [HProg.bind, HProg.whiskerR, HProg.whiskerL,
+    HProg.eval_map, HProg.eval_pure, availH, availQ]
+  qlayer_qroute_unit
+
+private def availHom : AC.Resource.Hom (availIdeal n).res (availReal' n).res := by
+  refine HSystem.hom_of_ports (availIdeal n) (availReal' n) (availH n) (availHom_init n) ?port
   case port =>
-    intro j q u
-    cases j
-    obtain ⟨θ, ⟨⟩⟩ := q
-    obtain ⟨p, t, r, m, ⟨⟩⟩ := u
-    simp only [R₁B, XB, Φ, F, HRes.restrictL, HRes.restrictR, QMEAS.hres, QCHAN.hres, qlayer.bob.hconv]
-    rw [QMEAS.handle_B_Measure_eq, qlayer.bob.handle_B_Measure_eq, QCHAN.handle_B_Receive_eq]
-    qlayer_unfold [leafFinR_eq]
-    cases r <;> cases m <;>
-      simp only [Bool.not_false, Bool.not_true, Bool.or_false, Bool.or_true, Bool.and_false, Bool.and_true,
-        Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.askI, QCode.writeC, QCode.readC, QCode.reindex,
-        QCode.extend, QCode.toProg, QCode.toProg_bind, QCode.extend_bind, AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl,
-        Category.id_comp, backMap_nil, leafFinR_eq, wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
-        Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
-        Iso.refl_hom, Iso.refl_inv, MonoidalCategory.whiskerLeft_id, Category.comp_id, backMap_nil, backMap_id,
-        pick, leave, whiskerRightIso_hom, whiskerRightIso_inv, toFront_nil_inv, backMap_cons, id_whiskerRight,
-        Iso.hom_inv_id_assoc, Iso.hom_inv_id] <;>
-      rw [askInIso_nil, askOutIso_nil] <;>
-      simp only [eqToHom_refl, Category.id_comp, intro_eval_caseAt, Bool.not_false, Bool.not_true,
-        Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.reindex, QCode.extend, QCode.toProg, QCode.toProg_bind, QCode.extend_bind,
-        AC.eval_precomp, AC.Prog.eval_ret, eqToIso.hom]
-    all_goals try simp only [intro_toFront_assoc, intro_dropAt_assoc, Category.id_comp]
-    -- the channel's handler holds the second quantum field: the extension's frames, then its moves cancelled
-    all_goals try simp only [Category.assoc]
-    all_goals repeat rw [appendIso_nil_whiskerRight_assoc]
-    all_goals try simp only [eqToHom_refl, Category.id_comp]
-    all_goals try rw [intro_whiskerLeft_assoc, intro_dropAt_assoc, Iso.inv_hom_id_assoc]
-    all_goals try rw [← toFront_swap]
-    all_goals try simp only [intro_toFront_behind_assoc, ← MonoidalCategory.whiskerLeft_comp_assoc, intro_toFront_behind]
-    all_goals try simp only [intro_cons, intro_whiskerLeft_assoc, intro_toFront_behind_assoc, mapAt_nil,
-        whisker_exchange_assoc, whiskerLeft_eval_caseAt, AC.eval_precomp, Category.id_comp, AC.Prog.eval_ret,
-        MonoidalCategory.whiskerLeft_comp]
+    intro j q ⟨⟨⟩, s⟩
+    let _ := ((QMEAS.H n).sum (QIface.ofCIface (forwardM.out n))).canQ j
+    let _ := ((QMEAS.H n).sum (QIface.ofCIface (forwardM.out n))).canA j
+    let _ := (availReal' n).canS
+    have hrhs :
+        (writeQ q (((QMEAS.H n).sum (QIface.ofCIface (forwardM.out n))).qIn j) ⊗ₘ availH n ((), s)) ≫
+          (availReal' n).stepM j =
+        ((((QMEAS.H n).sum (QIface.ofCIface (forwardM.out n))).qInObj j) ◁ availQ n) ≫
+          ((availReal' n).handle j q ((), ((), s))).eval
+            (fun r => writeQ r.1 (((QMEAS.H n).sum (QIface.ofCIface (forwardM.out n))).qOut j) ⊗ₘ
+              writeP r.2 (availReal' n).Q) := by
+      rw [availH, ← Category.id_comp (writeQ q _), ← tensorHom_comp_tensorHom, Category.assoc,
+        (availReal' n).step_written j q ((), ((), s)), MonoidalCategory.id_tensorHom]
+    rw [hrhs]
+    rcases j with (a | b) | f
+    · -- A.Prepare
+      cases a
+      dsimp only [availIdeal, availReal', availReal, idealSys, HSystem.besideR, HSystem.relabel,
+        QMEAS.hsys, forwardM.hsys, forward.hsys, qlayer_secure.sim.hsys, flushRel]
+      rw [QMEAS.handle_A_Prepare.eq_def]
+      rcases s with ⟨prep, taken, ready, measured⟩
+      cases prep
+      all_goals
+        simp only [Option.isNone_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
+          HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+          availH, availQ]
+        qlayer_qroute_u
+    · -- B.Measure
+      cases b
+      dsimp only [availIdeal, availReal', availReal, idealSys, HSystem.besideR, HSystem.relabel,
+        QMEAS.hsys, forwardM.hsys, forward.hsys, qlayer_secure.sim.hsys, flushRel]
+      rw [QMEAS.handle_B_Measure.eq_def]
+      rcases s with ⟨prep, taken, ready, measured⟩
+      cases ready <;> cases measured
+      · simp only [Bool.not_false, Bool.true_or, ↓reduceIte,
+          HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+          availH, availQ]
+        qlayer_qroute_u
+      · simp only [Bool.not_false, Bool.true_or, ↓reduceIte,
+          HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+          availH, availQ]
+        qlayer_qroute_u
+      · simp only [Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+          HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+          HProg.eval_meas, availH, availQ, ← Category.assoc, AC.Register.comp_case]
+        qlayer_dsimp
+        let _ := (availReal' n).canS
+        refine case_eq_of_factor
+          (p := (λ_ (𝟙_ QSys ⊗ 𝟙_ QSys)).inv)
+          (q := 𝟙 (Qubits n))
+          ?_ ?_
+        · qlayer_qroute_u
+        · intro y; qlayer_qroute_l
+      · simp only [Bool.not_true, Bool.or_true, ↓reduceIte,
+          HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure,
+          availH, availQ]
+        qlayer_qroute_u
+    · -- out.Flush
+      cases f
+      dsimp only [availIdeal, availReal', availReal, idealSys, HSystem.besideR, HSystem.relabel,
+        QMEAS.hsys, forwardM.hsys, forward.hsys, qlayer_secure.sim.hsys, flushRel]
+      rw [forwardM.handle_out_Flush.eq_def, forward.handle_out_Flush.eq_def]
+      simp only [HProg.interp, HProg.whiskerL, HProg.bind,
+        HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
+      rw [qlayer_secure.sim.handle_qc_E_Pass.eq_def]
+      simp only [HProg.interp, HProg.whiskerL, HProg.bind, HProg.eval_map]
+      rw [QMEAS.handle_E_Pass.eq_def]
+      rcases s with ⟨prep, taken, ready, measured⟩
+      cases prep <;> cases taken <;> cases ready
+      all_goals
+        simp only [Bool.false_eq_true, Bool.not_false, Bool.not_true, Bool.and_false, Bool.and_true,
+          ↓reduceIte, HProg.whiskerL, HProg.bind, HProg.eval_map, HProg.eval_pure, availH, availQ]
+        qlayer_qroute_u
 
-abbrev XE := (QMEAS.hres n).restrictR
-abbrev R₂E := (QCHAN.hres n).restrictR
-abbrev FE : Vals qlayer_secure.sim.Fields → Vals (QMEAS.Fields n) → Vals (QCHAN.Fields n) := fun _ v => F n v
-abbrev ΦE : Vals qlayer_secure.sim.Fields → Vals (QMEAS.Fields n) →
-    (ctx (qlayer_secure.sim.QFields ++ᶜ QMEAS.QFields n) ⟶ ctx (QCHAN.QFields n)) :=
-  fun _ v => Φ n v
+/-! ## Security and availability (`qlayer_secure_holds`) -/
 
-theorem XE_handle (t) : (XE n).handle t = match t with
-    | .Take => QMEAS.handle_E_Take n | .Put => QMEAS.handle_E_Put n | .Pass => QMEAS.handle_E_Pass n := by
-  cases t <;> rfl
-theorem R₂E_handle (t) : (R₂E n).handle t = match t with
-    | .Take => QCHAN.handle_E_Take n | .Put => QCHAN.handle_E_Put n | .Pass => QCHAN.handle_E_Pass n := by
-  cases t <;> rfl
-theorem simE_handle (t) : (qlayer_secure.sim.hconv n).handle t = match t with
-    | .Take => qlayer_secure.sim.handle_qc_E_Take n | .Put => qlayer_secure.sim.handle_qc_E_Put n
-    | .Pass => qlayer_secure.sim.handle_qc_E_Pass n := by
-  cases t <;> rfl
+/-- The real world (`qlayer` on `QCHAN`) and ideal world (`sim` on `QMEAS`) are indistinguishable. -/
+theorem qlayer_secure_dist :
+    AC.Secure Set.univ (QCHAN n) (qlayer n) (QMEAS n)
+      ((qlayer_secure.sim n).comp (AC.Converter.relay { f := id, hIn := fun _ => rfl, hOut := fun _ => rfl }))
+      (fun _ => 0) := by
+  intro D _
+  have hobs : AC.obs (((QMEAS n).comp (AC.Converter.parR (QMEAS.H n).iface
+      ((qlayer_secure.sim n).comp (AC.Converter.relay { f := id, hIn := fun _ => rfl, hOut := fun _ => rfl })))).comp D) =
+      AC.obs (((QCHAN n).comp ((qlayer n).parL (QCHAN.E n).iface)).comp D) := by
+    rw [AC.obs_comp, AC.obs_comp, AC.toRes_comp, AC.toRes_comp]
+    exact ((idealFusedHom n).under D).obs_eq.symm.trans
+      ((((simHom n).restrict _).under D).obs_eq.trans ((realFusedHom n).under D).obs_eq)
+  simp [AC.dist, hobs]
 
-/-- The port equations of the quantum layer's leaves: substitute, reindex, then put the preparations last. -/
-local syntax "qlayer_port" "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic
-local macro_rules
-  | `(tactic| qlayer_port [$ls,*]) => `(tactic| (
-  simp only [$ls,*, Bool.not_false, Bool.not_true, Bool.or_false, Bool.or_true, Bool.and_false, Bool.and_true,
-    Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte, QCode.interp, QCode.askI,
-    QCode.writeC, QCode.readC, QCode.reindex, QCode.extend, QCode.toProg, QCode.toProg_bind, QCode.extend_bind, AC.eval_precomp,
-    AC.Prog.eval_ret, eqToIso.hom, eqToHom_refl, Category.id_comp, backMap_nil, leafFinE_eq, wire, ΦE, FE, Φ, F,
-    wholeCode, fullCode, QCode.place, readV, ownV, mergeV, sepIso_hom, sepIso_inv, selI,
-    Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, Iso.trans_inv, whiskerLeftIso_hom, whiskerLeftIso_inv, toFront_nil,
-    Iso.refl_hom, Iso.refl_inv, MonoidalCategory.whiskerLeft_id, Category.comp_id, backMap_nil, backMap_id,
-    pick, leave, whiskerRightIso_hom, whiskerRightIso_inv, toFront_nil_inv, backMap_cons, id_whiskerRight,
-    Iso.hom_inv_id_assoc, Iso.hom_inv_id]
-  try rw [askInIso_nil, askOutIso_nil]
-  simp only [eqToHom_refl, Category.id_comp, intro_eval_caseAt, AC.eval_precomp, AC.Prog.eval_ret,
-    ← intro_eq_backMap]
-  try simp only [intro_toFront_assoc, intro_dropAt_assoc, Category.id_comp]
-  try simp only [intro_cons, dropAt_cons, intro_whiskerLeft_assoc, intro_toFront_behind_assoc,
-    whiskerLeft_intro_whiskerLeft_assoc, whiskerLeft_dropAt_assoc, whiskerLeft_intro_toFront_assoc,
-    whiskerLeft_intro_toFront, mapAt_nil, whisker_exchange_assoc, whiskerLeft_eval_caseAt, AC.eval_precomp,
-    Category.id_comp, AC.Prog.eval_ret]
-  try simp only [Category.assoc, Iso.inv_hom_id_assoc]))
+/-- Availability: with honest forwarding on `E`, `qlayer` on `QCHAN` behaves identically to `forwardM` on `QMEAS`. -/
+theorem qlayer_available :
+    AC.Available Set.univ (QCHAN n) (qlayer n) (QMEAS n)
+      ((forward n).comp (qlayer_secure.zeta n)) (forwardM n) (fun _ => 0) := by
+  intro D _
+  let idE : AC.Relabel (QCHAN.E n).iface (QCHAN.E n).iface :=
+    { f := id, hIn := fun _ => rfl, hOut := fun _ => rfl }
+  let idF : AC.Relabel (forward.out n).iface (forward.out n).iface :=
+    { f := id, hIn := fun _ => rfl, hOut := fun _ => rfl }
+  let rFlush : AC.Relabel (forward.out n).iface (forwardM.out n).iface :=
+    { f := fun | .Flush => .Flush,
+      hIn := fun x => by cases x; rfl,
+      hOut := fun x => by cases x; rfl }
+  have hzeta : qlayer_secure.zeta n = (AC.Converter.relay idF).comp (AC.Converter.relay rFlush) := by
+    rw [qlayer_secure.zeta.eq_def, qlayer_secure.adapter.eq_def]
+  -- Step 1: `qlayer` on `QCHAN` + `forward ∘ zeta` = `sim` on `QMEAS` + `forward ∘ zeta`
+  have h1 : AC.obs ((((QMEAS n).comp (AC.Converter.parR (QMEAS.H n).iface
+        ((qlayer_secure.sim n).comp (AC.Converter.relay idE)))).comp
+        (AC.Converter.parR (QMEAS.H n).iface ((forward n).comp (qlayer_secure.zeta n)))).comp D) =
+      AC.obs ((((QCHAN n).comp ((qlayer n).parL (QCHAN.E n).iface)).comp
+        (AC.Converter.parR (QMEAS.H n).iface ((forward n).comp (qlayer_secure.zeta n)))).comp D) := by
+    let D' : AC.Distinguisher ((QMEAS.H n).iface ⊕ᵢ (QCHAN.E n).iface) :=
+      (AC.Converter.parR (QMEAS.H n).iface ((forward n).comp (qlayer_secure.zeta n))).comp D
+    have hd := qlayer_secure_dist n D' trivial
+    have h0 : AC.dist D'
+        ((QMEAS n).comp (AC.Converter.parR (QMEAS.H n).iface
+          ((qlayer_secure.sim n).comp (AC.Converter.relay idE))))
+        ((QCHAN n).comp ((qlayer n).parL (QCHAN.E n).iface)) = 0 :=
+      le_antisymm hd (abs_nonneg _)
+    have heq := sub_eq_zero.mp (abs_eq_zero.mp h0)
+    rw [AC.obs_comp, AC.obs_comp, AC.toRes_comp, AC.toRes_comp] at heq
+    rw [AC.obs_comp, AC.obs_comp, AC.toRes_comp, AC.toRes_comp, AC.toRes_comp, AC.toRes_comp]
+    exact (AC.attachCompIso _ D _).toHom.obs_eq.symm.trans
+      (heq.trans (AC.attachCompIso _ D _).toHom.obs_eq)
+  -- Step 2: `forwardM` on `QMEAS` = `forward ∘ zeta` on `(sim on QMEAS)` (from `availHom`)
+  let hIdeal : AC.Resource.Hom
+      ((availIdeal n).res.restrict (QIface.sumRelabel (QMEAS.H n) (QIface.ofCIface (forwardM.out n))))
+      (AC.attach (AC.Converter.parR (QMEAS.H n).iface (forwardM n)) (QMEAS n).toRes) :=
+    (HSystem.besideRHom (forwardM.hsys n) (QMEAS.hsys n)).comp
+      (AC.Resource.Iso.under _ (unsumIso (QMEAS.res n))).toHom
+  let hReal : AC.Resource.Hom
+      ((availReal' n).res.restrict (QIface.sumRelabel (QMEAS.H n) (QIface.ofCIface (forwardM.out n))))
+      (AC.attach (AC.Converter.parR (QMEAS.H n).iface ((forward n).comp (qlayer_secure.zeta n)))
+        (AC.attach (AC.Converter.parR (QMEAS.H n).iface
+          ((qlayer_secure.sim n).comp (AC.Converter.relay idE))) (QMEAS n).toRes)) := by
+    rw [hzeta]
+    let Z := AC.attach (AC.Converter.parR (QMEAS.H n).iface
+      ((qlayer_secure.sim n).comp (AC.Converter.relay idE))) (QMEAS n).toRes
+    let h0 := (HSystem.besideRHom (forward.hsys n) (idealSys n)).comp
+      (AC.Resource.Hom.under _ (idealFusedHom n))
+    let ha := ((HSystem.relabelIso (availReal n) (flushRel n)).restrict
+      (QIface.sumRelabel (QMEAS.H n) (QIface.ofCIface (forwardM.out n)))).trans
+      (AC.restrictRestrictIso _ _ _)
+    let hb := AC.restrictCongrIso
+      ((flushRel n).toRelabel.comp (QIface.sumRelabel (QMEAS.H n) (QIface.ofCIface (forwardM.out n))))
+      ((QIface.sumRelabel (QMEAS.H n) (QIface.ofCIface (forward.out n))).comp
+        (AC.Relabel.sum (AC.Relabel.id (QMEAS.H n).iface) rFlush))
+      (fun j => by rcases j with h | ⟨⟩ <;> rfl) (availReal n).res
+    let hc := (AC.restrictRestrictIso
+      (QIface.sumRelabel (QMEAS.H n) (QIface.ofCIface (forward.out n)))
+      (AC.Relabel.sum (AC.Relabel.id (QMEAS.H n).iface) rFlush)
+      (availReal n).res).symm
+    let hid := (AC.restrictIdIso (AC.Relabel.sum (AC.Relabel.id (QMEAS.H n).iface) idF)
+      (fun j => by rcases j with h | ⟨⟩ <;> rfl)
+      (AC.attach (AC.Converter.parR (QMEAS.H n).iface (forward n)) Z)).symm
+    let hr1 := (AC.relayParRIso idF (QMEAS.H n).iface
+      (AC.attach (AC.Converter.parR (QMEAS.H n).iface (forward n)) Z)).symm
+    let hr2 := (AC.relayParRIso rFlush (QMEAS.H n).iface
+      (AC.attach (AC.Converter.parR (QMEAS.H n).iface (AC.Converter.relay idF))
+        (AC.attach (AC.Converter.parR (QMEAS.H n).iface (forward n)) Z))).symm
+    let hc1 := (AC.compParRIso (AC.Converter.relay idF) (AC.Converter.relay rFlush)
+      (QMEAS.H n).iface (AC.attach (AC.Converter.parR (QMEAS.H n).iface (forward n)) Z)).symm
+    let hc2 := (AC.compParRIso (forward n)
+      ((AC.Converter.relay idF).comp (AC.Converter.relay rFlush)) (QMEAS.H n).iface Z).symm
+    exact (ha.trans (hb.trans hc)).toHom.comp
+      ((h0.restrict _).comp
+        (((hid.trans hr1).restrict _).toHom.comp (hr2.toHom.comp (hc1.toHom.comp hc2.toHom))))
+  have h2 : AC.obs (((QMEAS n).comp (AC.Converter.parR (QMEAS.H n).iface (forwardM n))).comp D) =
+      AC.obs ((((QMEAS n).comp (AC.Converter.parR (QMEAS.H n).iface
+        ((qlayer_secure.sim n).comp (AC.Converter.relay idE)))).comp
+        (AC.Converter.parR (QMEAS.H n).iface ((forward n).comp (qlayer_secure.zeta n)))).comp D) := by
+    rw [AC.obs_comp, AC.obs_comp, AC.toRes_comp, AC.toRes_comp, AC.toRes_comp]
+    exact (hIdeal.under D).obs_eq.symm.trans
+      ((((availHom n).restrict _).under D).obs_eq.trans (hReal.under D).obs_eq)
+  have hobs : AC.obs ((((QCHAN n).comp ((qlayer n).parL (QCHAN.E n).iface)).comp
+        (AC.Converter.parR (QMEAS.H n).iface ((forward n).comp (qlayer_secure.zeta n)))).comp D) =
+      AC.obs (((QMEAS n).comp (AC.Converter.parR (QMEAS.H n).iface (forwardM n))).comp D) :=
+    h1.symm.trans h2.symm
+  simp [AC.dist, hobs]
 
-def leafE : AC.Resource.Hom (AC.attach (qlayer_secure.sim.hconv n).conv (XE n).res) (R₂E n).res := by
-  refine attach_hom_of_ports (qlayer_secure.sim.hconv n) (XE n) (R₂E n) rfl rfl (FE n) (ΦE n) ?init ?port
-  case init =>
-    have hJ : (assocJoin ([] : List QSys) [] (QMEAS.QFields n)).hom = (λ_ _).hom := by
-      simp only [assocJoin, join, appendIso, Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, whiskerRightIso_hom,
-        MonoidalCategory.whiskerLeftIso_hom]
-      monoidal
-    simp only [XE, R₂E, HRes.restrictR, QMEAS.hres, QCHAN.hres, qlayer_secure.sim.hconv, HConv.conv, HRes.res,
-      AC.attach]
-    rw [QMEAS.init_eq, QCHAN.init_eq, qlayer_secure.sim.init_eq]
-    simp only [QCode.toProg, AC.eval_precomp, AC.Prog.eval_ret, writeAll_nil, Category.comp_id, id_whiskerRight,
-      Category.id_comp, MonoidalCategory.whiskerLeft_comp, Category.assoc]
-    rw [leafMapE, writeAll_readEL]
-    simp only [readAll_nil, AC.Prog.eval_ret, ΦE, FE, Φ, F, wire, Option.isSome_none, Bool.or_false, hJ,
-      leftUnitor_naturality_assoc, Iso.inv_hom_id_assoc, intro_cons, intro_whiskerLeft_assoc]
-  case port =>
-    intro j q w v
-    obtain ⟨p, t, r, m, ⟨⟩⟩ := v
-    cases j <;> simp only [XE_handle, R₂E_handle, simE_handle]
-    case Pass =>
-      rw [qlayer_secure.sim.handle_qc_E_Pass_eq, QCHAN.handle_E_Pass_eq]
-      qlayer_unfold [XE_handle, QMEAS.handle_E_Pass_eq, leafFinE_eq]
-      rcases p with _ | ⟨x, θ⟩ <;> cases t <;> cases r <;> qlayer_port [XE_handle, QMEAS.handle_E_Pass_eq]
-    case Take =>
-      rw [qlayer_secure.sim.handle_qc_E_Take_eq, QCHAN.handle_E_Take_eq]
-      qlayer_unfold [XE_handle, QMEAS.handle_E_Take_eq, leafFinE_eq]
-      rcases p with _ | ⟨x, θ⟩ <;> cases t <;> qlayer_port [XE_handle, QMEAS.handle_E_Take_eq]
-    case Put =>
-      rw [qlayer_secure.sim.handle_qc_E_Put_eq, QCHAN.handle_E_Put_eq]
-      qlayer_unfold [XE_handle, QMEAS.handle_E_Put_eq, leafFinE_eq]
-      cases r <;> qlayer_port [XE_handle, QMEAS.handle_E_Put_eq]
-      -- Eve's qubit stored in the channel's second field: the wire prepared behind it, moved past, the old one dropped
-      rw [← toFront_swap]
-      simp only [← MonoidalCategory.whiskerLeft_comp_assoc, intro_toFront_behind_assoc]
-      rw [intro_cons, whiskerLeft_dropAt, MonoidalCategory.whiskerLeft_comp_assoc, whiskerLeft_intro_toFront_assoc]
-
-/-- **The map of states**: the ideal resource's state to the real channel's. Every leaf's map is it. -/
-def M : ctx (regs (QMEAS.Fields n) ++ᶜ QMEAS.QFields n) ⟶ ctx (regs (QCHAN.Fields n) ++ᶜ QCHAN.QFields n) :=
-  readE (QMEAS.QFields n) (QMEAS.Fields n) fun v => Φ n v ≫ writeAll [] (QCHAN.QFields n) (QCHAN.Fields n) (F n v)
-
-theorem leafA_h : (leafA n).h = M n ≫ (λ_ _).inv := by
-  show leafMap _ _ _ _ _ _ = _
-  rw [leafMap, M, readE, readE, Category.assoc, readEL_comp]
-  congr 2
-  funext v
-  simp only [FA, writeAll_nil, id_tensorHom, join, appendIso, Iso.symm_inv, Iso.symm_hom, Category.assoc]
-  rw [leftUnitor_inv_naturality]
-
-theorem leafB_h : (leafB n).h = M n ≫ (λ_ _).inv := by
-  show leafMap _ _ _ _ _ _ = _
-  rw [leafMap, M, readE, readE, Category.assoc, readEL_comp]
-  congr 2
-  funext v
-  simp only [FB, writeAll_nil, id_tensorHom, join, appendIso, Iso.symm_inv, Iso.symm_hom, Category.assoc]
-  rw [leftUnitor_inv_naturality]
-
-theorem leafE_h : (leafE n).h = (λ_ _).hom ≫ M n := by
-  show leafMapE _ _ _ _ _ _ = _
-  rw [leafMapE, M, readE, Iso.hom_inv_id_assoc]
-  refine congrArg (readEL (L := 𝟙_ QSys) (QMEAS.QFields n) (QMEAS.Fields n)) (funext fun v => ?_)
-  have : (assocJoin ([] : List QSys) [] (QMEAS.QFields n)).hom = (λ_ _).hom := by
-    simp only [assocJoin, join, appendIso, Iso.trans_hom, Iso.symm_hom, Iso.symm_inv, whiskerRightIso_hom,
-      MonoidalCategory.whiskerLeftIso_hom]
-    monoidal
-  simp only [readAll_nil, AC.Prog.eval_ret, ΦE, FE]
-  exact congrArg (· ≫ _) this
-
-/-- An empty state is the unit, by reduction. -/
-theorem unit_ctx : ctx (regs ([] : List (RegTy QSys)) ++ᶜ []) = 𝟙_ QSys := rfl
-
-/-- **Nobody attacking, the quantum layer is the ideal one blocked**: `sim` after the channel's blocker, adapted, is
-the ideal resource's blocker. -/
-theorem qlayer_available : ((qlayer_secure.sim n).comp
-      (AC.Converter.relay { f := id, hIn := fun _ => rfl, hOut := fun _ => rfl })).comp
-      ((forward n).comp (qlayer_secure.zeta n)) ≈ forwardM n := by
-  rw [qlayer_secure.zeta, qlayer_secure.adapter]
-  refine AC.Converter.Hom.equiv
-    ⟨(((λ_ _).hom ▷ _) ▷ _) ≫ ((λ_ _).hom ▷ _) ≫ (λ_ _).hom ≫ (λ_ _).hom, ?init, fun R j => ?_⟩
-  case init => exact (AC.Affine.discard_unique _).trans (AC.Affine.discard_unique _).symm
-  cases j
-  ac_unfold
-  simp only [QCode.answerC, forwardM.handle_out_Flush_eq, QCode.out, QCode.toProg, readAll_nil]
-  simp only [AC.run, callAt, caseAt, AC.Prog.precomp, AC.attach, AC.Converter.relay, QCode.answerC,
-    forward.handle_out_Flush_eq, QCode.out, QCode.toProg, readAll_nil, qlayer_secure.sim, HConv.conv,
-    qlayer_secure.sim.hconv, qlayer_secure.sim.handle_qc_E_Pass_eq, QCode.answerH, QCode.outH, AC.Converter.comp,
-    AC.subst, Category.assoc, id_eq, AC.Prog.whiskerLeft, AC.Prog.comp, QCode.writeC, QCode.readC,
-    QCode.finishH, QCode.finish, AC.Prog.eval_ret]
-  dsimp only [forward.Fields, forward.QFields, forwardM.Fields, forwardM.QFields, qlayer_secure.sim.Fields,
-    qlayer_secure.sim.QFields]
-  simp only [writeAll_nil, Iso.refl_hom, Iso.refl_inv, eqToHom_refl, braiding_tensorUnit_left,
-    braiding_tensorUnit_right, join, appendIso, assocJoin, split, Iso.symm_hom, Iso.symm_inv, Iso.trans_hom,
-    Iso.trans_inv, whiskerRightIso_hom, MonoidalCategory.whiskerLeftIso_hom, intro_nil, Category.id_comp,
-    Category.comp_id, MonoidalCategory.whiskerLeft_id, id_whiskerRight, comp_whiskerRight,
-    MonoidalCategory.whiskerLeft_comp, Category.assoc, AC.Register.comp_case, AC.Register.case_comp,
-    AC.Register.whiskerLeft_case]
-  refine case_eq_of_maps _ _ _ _ ((λ_ _).hom ≫ (λ_ _).hom) (_ ◁ ((λ_ _).hom ▷ _ ≫ (λ_ _).hom)) ?hf fun x => ?hg
-  case hf => monoidal
-  case hg =>
-    simp only [MonoidalCategory.tensorHom_def, Category.assoc, Iso.symm_symm_eq, MonoidalCategory.whiskerLeftIso_inv,
-      MonoidalCategory.whiskerLeftIso_hom, whiskerRightIso_hom, whiskerRightIso_inv, Iso.symm_inv, Iso.symm_hom,
-      Iso.trans_hom, Iso.trans_inv]
-    monoidal
-
-/-- **The quantum layer is secure**: from the insecure quantum channel, Alice preparing and Bob measuring construct
-the ideal quantum layer, Eve's attacks simulated by `sim`, with error `0`; nobody attacking, they are available. -/
-theorem qlayer_secure_holds : qlayer_secure.statement n := by
-  refine AC.Secure.available_of_equiv (AC.secure_of_equiv _ ?_) ?_
-  · refine AC.equiv_of_hom (R := _) (R' := _) rfl rfl ?_
-    rw [AC.toRes_comp, AC.toRes_comp, qlayer]
-    refine AC.Resource.Hom.ofLeaves (C := QSys) ?HL ?HE ?hh
-    case HL =>
-      refine AC.Resource.Hom.ofWrap _ _ _ (mH n) (fun j => by rcases j with j | j <;> rfl) ?H
-      case H =>
-        refine AC.Resource.Hom.ofPar _ _ _ ?HA ?HB ?hhP
-        case HA =>
-          refine (((AC.carryUnitIso _ _ (λ_ (𝟙_ QSys)) _).relabel (mH n)).restrictL.toHom.comp ?leafA).comp
-            ((AC.carryUnitIso _ _ (Iso.refl _) _).trans (AC.attachUnitIso _ (Iso.refl _) _)).symm.toHom
-          case leafA =>
-            refine (AC.Resource.Iso.toHom (isoIdeal n)).comp ((leafA n).comp ?rest)
-            refine (AC.Resource.Iso.under (qlayer.alice n) ?iso).toHom.comp
-              (AC.attachUnitIso (qlayer.alice n) (Iso.refl (qlayer.alice n).State) _).toHom
-            refine ⟨Iso.refl _, Category.comp_id _, fun j => ?_⟩
-            cases j
-            simp only [Iso.refl_hom, MonoidalCategory.whiskerLeft_id, Category.comp_id, Category.id_comp,
-              eqToHom_refl, id_whiskerRight]
-            rfl
-        case HB =>
-          refine (((AC.carryUnitIso _ _ (λ_ (𝟙_ QSys)) _).relabel (mH n)).restrictR.toHom.comp ?leafB)
-          refine (AC.Resource.Iso.toHom ?isoB).comp ((leafB n).comp
-            (AC.Resource.Iso.under (qlayer.bob n) ((?isoXB : AC.Resource.Iso _ _).trans
-              (AC.carryUnitIso _ _ (Iso.refl _) _).symm)).toHom)
-          case isoB =>
-            refine ⟨Iso.refl _, Category.comp_id _, fun j => ?_⟩
-            cases j
-            simp only [Iso.refl_hom, MonoidalCategory.whiskerLeft_id, Category.comp_id, Category.id_comp,
-              eqToHom_refl, id_whiskerRight]
-            rfl
-          case isoXB =>
-            refine ⟨Iso.refl _, Category.comp_id _, fun j => ?_⟩
-            cases j
-            simp only [Iso.refl_hom, MonoidalCategory.whiskerLeft_id, Category.comp_id, Category.id_comp,
-              eqToHom_refl, id_whiskerRight]
-            rfl
-        case hhP =>
-          simp only [AC.Resource.Hom.comp, AC.Resource.Iso.toHom, AC.Resource.Iso.symm, AC.Resource.Iso.trans,
-            AC.Resource.Iso.restrictL, AC.Resource.Iso.restrictR, AC.Resource.Iso.relabel, AC.Resource.Iso.under,
-            AC.carryUnitIso, AC.attachUnitIso, AC.parLeftIso, AC.parRightIso, AC.attachCompIso, AC.parRRestrictL,
-            AC.parLRestrictL, AC.parRRestrictR, AC.parLRestrictR, AC.restrictRelabelIso, AC.Resource.Iso.restrict,
-            Iso.trans_hom, Iso.symm_hom, Iso.refl_hom, Iso.trans_inv, Iso.symm_inv, Iso.refl_inv,
-            whiskerRightIso_hom, whiskerRightIso_inv, MonoidalCategory.whiskerLeftIso_hom, Category.assoc,
-            Category.id_comp, Category.comp_id, leafA_h, leafB_h, isoIdeal, MonoidalCategory.whiskerLeft_id,
-            id_whiskerRight]
-          rw [← Category.assoc, ← Category.assoc _ (M n)]
-          refine congrArg (_ ≫ ·) ?_
-          dsimp only [qlayer.alice.Fields, qlayer.alice.QFields, qlayer.bob.Fields, qlayer.bob.QFields, regs, capp,
-            ctx_nil, List.map_nil]
-          simp only [Iso.trans_hom, Iso.symm_hom, Iso.refl_hom, Iso.trans_inv, Iso.symm_inv, Iso.refl_inv,
-            whiskerRightIso_hom, whiskerRightIso_inv, MonoidalCategory.whiskerLeftIso_hom,
-            MonoidalCategory.whiskerLeftIso_inv]
-          monoidal
-    case HE =>
-      refine (AC.attachCompIso _ _ _).toHom.comp ((AC.attachRelayIso _ _).toHom.comp ?restE)
-      refine (AC.Resource.Iso.toHom ?isoE1).comp ((AC.Resource.Iso.under (qlayer_secure.sim n)
-          (?isoE2 : AC.Resource.Iso (QMEAS n).toRes.restrictR (XE n).res)).toHom.comp
-          ((leafE n).comp ((AC.Resource.Iso.toHom ?isoE3).comp
-            (AC.carryUnitIso _ _ (ρ_ _ ≪≫ λ_ _ ≪≫ λ_ _) _).symm.toHom)))
-      case isoE1 =>
-        refine ⟨Iso.refl _, by simp, fun j => ?_⟩
-        simp only [AC.Resource.restrict_step, AC.Resource.restrict_State, Iso.refl_hom,
-          MonoidalCategory.whiskerLeft_id, Category.comp_id, Category.id_comp, eqToHom_refl, id_whiskerRight]
-        rfl
-      case isoE2 =>
-        refine ⟨Iso.refl _, Category.comp_id _, fun j => ?_⟩
-        cases j <;> simp only [Iso.refl_hom, MonoidalCategory.whiskerLeft_id, Category.comp_id, Category.id_comp,
-          eqToHom_refl, id_whiskerRight] <;> rfl
-      case isoE3 =>
-        refine ⟨Iso.refl _, Category.comp_id _, fun j => ?_⟩
-        cases j <;> simp only [Iso.refl_hom, MonoidalCategory.whiskerLeft_id, Category.comp_id, Category.id_comp,
-          eqToHom_refl, id_whiskerRight] <;> rfl
-    case hh =>
-      simp only [AC.Resource.Hom.comp, AC.Resource.Iso.toHom, AC.Resource.Iso.symm, AC.Resource.Iso.trans,
-        AC.Resource.Iso.restrictL, AC.Resource.Iso.restrictR, AC.Resource.Iso.relabel, AC.Resource.Iso.under,
-        AC.carryUnitIso, AC.attachUnitIso, AC.parLeftIso, AC.parRightIso, AC.attachCompIso, AC.parRRestrictL,
-        AC.parLRestrictL, AC.parRRestrictR, AC.parLRestrictR, AC.restrictRelabelIso, AC.Resource.Iso.restrict,
-        AC.Resource.Hom.ofWrap, AC.Resource.Hom.ofPar, AC.Resource.Hom.ofRestrict, AC.relayWrapIso,
-        AC.Resource.Hom.ofRound, AC.restrictRoundIso, AC.attachRelayIso, AC.Resource.Hom.restrict,
-        Iso.trans_hom, Iso.symm_hom, Iso.refl_hom, Iso.trans_inv, Iso.symm_inv, Iso.refl_inv,
-        whiskerRightIso_hom, whiskerRightIso_inv, MonoidalCategory.whiskerLeftIso_hom, Category.assoc,
-        Category.id_comp, Category.comp_id, leafA_h, leafE_h, isoIdeal, MonoidalCategory.whiskerLeft_id,
-        id_whiskerRight]
-      dsimp only [AC.Resource.restrict_State, qlayer.alice.Fields, qlayer.alice.QFields, qlayer.bob.Fields,
-        qlayer.bob.QFields, qlayer_secure.sim.Fields, qlayer_secure.sim.QFields, unit_ctx]
-      simp only [Iso.trans_hom, Iso.symm_hom, Iso.refl_hom, Iso.trans_inv, Iso.symm_inv, Iso.refl_inv, Iso.refl_symm,
-        whiskerRightIso_hom, whiskerRightIso_inv, MonoidalCategory.whiskerLeftIso_hom,
-        MonoidalCategory.whiskerLeftIso_inv, Category.assoc, Category.id_comp, Category.comp_id,
-        MonoidalCategory.whiskerLeft_id, id_whiskerRight]
-      monoidal
-  · exact qlayer_available n
+theorem qlayer_secure_holds : qlayer_secure.statement n :=
+  ⟨qlayer_available n, qlayer_secure_dist n⟩
 
 end
 

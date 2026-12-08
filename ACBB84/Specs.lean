@@ -18,7 +18,6 @@ The operations the protocol applies by name are Lean definitions: `prepBB84`, `m
 (classical, `AcBB84/Algorithms.lean`).
 -/
 import ACLang
-import ACHelpers
 import ACQuantum
 import ACBB84.Algorithms
 
@@ -472,7 +471,7 @@ where
     state toAlice : Bool := false
     state toBob : Bool := false
 
-    on out.qm.Take =>
+    helper catchup :=
       (sA, gA, sB, gB) <- key.Look
       when sA and not aliceSent:
         aliceSent := true
@@ -489,121 +488,34 @@ where
       when gB and abDone and not judged:
         judged := true
         vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+
+    on out.qm.Take =>
+      catchup
       (was, w) <- qm.Take
       reply out.qm.Taken (was, w)
     on out.qm.Put q =>
-      (sA, gA, sB, gB) <- key.Look
-      when sA and not aliceSent:
-        aliceSent := true
-        qm.Prepare (x, θ)
-      when sB and not measured:
-        outcome <- qm.Measure θ'
-        when outcome.isSome:
-          y := outcome.getD y
-          measured := true
-          ba.Send θ'
-      when gA and baDone and not answered:
-        answered := true
-        ab.Send (aliceMsg x θ π pa au θ')
-      when gB and abDone and not judged:
-        judged := true
-        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+      catchup
       qm.Put q
       reply out.qm.Done
     on out.qm.Pass =>
-      (sA, gA, sB, gB) <- key.Look
-      when sA and not aliceSent:
-        aliceSent := true
-        qm.Prepare (x, θ)
-      when sB and not measured:
-        outcome <- qm.Measure θ'
-        when outcome.isSome:
-          y := outcome.getD y
-          measured := true
-          ba.Send θ'
-      when gA and baDone and not answered:
-        answered := true
-        ab.Send (aliceMsg x θ π pa au θ')
-      when gB and abDone and not judged:
-        judged := true
-        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+      catchup
       qm.Pass
       reply out.qm.Done
     on out.ba.Read =>
-      (sA, gA, sB, gB) <- key.Look
-      when sA and not aliceSent:
-        aliceSent := true
-        qm.Prepare (x, θ)
-      when sB and not measured:
-        outcome <- qm.Measure θ'
-        when outcome.isSome:
-          y := outcome.getD y
-          measured := true
-          ba.Send θ'
-      when gA and baDone and not answered:
-        answered := true
-        ab.Send (aliceMsg x θ π pa au θ')
-      when gB and abDone and not judged:
-        judged := true
-        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+      catchup
       said <- ba.Read
       reply out.ba.Message said
     on out.ba.Deliver =>
-      (sA, gA, sB, gB) <- key.Look
-      when sA and not aliceSent:
-        aliceSent := true
-        qm.Prepare (x, θ)
-      when sB and not measured:
-        outcome <- qm.Measure θ'
-        when outcome.isSome:
-          y := outcome.getD y
-          measured := true
-          ba.Send θ'
-      when gA and baDone and not answered:
-        answered := true
-        ab.Send (aliceMsg x θ π pa au θ')
-      when gB and abDone and not judged:
-        judged := true
-        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+      catchup
       ba.Deliver
       when measured: baDone := true
       reply out.ba.Done
     on out.ab.Read =>
-      (sA, gA, sB, gB) <- key.Look
-      when sA and not aliceSent:
-        aliceSent := true
-        qm.Prepare (x, θ)
-      when sB and not measured:
-        outcome <- qm.Measure θ'
-        when outcome.isSome:
-          y := outcome.getD y
-          measured := true
-          ba.Send θ'
-      when gA and baDone and not answered:
-        answered := true
-        ab.Send (aliceMsg x θ π pa au θ')
-      when gB and abDone and not judged:
-        judged := true
-        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+      catchup
       said <- ab.Read
       reply out.ab.Message said
     on out.ab.Deliver =>
-      (sA, gA, sB, gB) <- key.Look
-      when sA and not aliceSent:
-        aliceSent := true
-        qm.Prepare (x, θ)
-      when sB and not measured:
-        outcome <- qm.Measure θ'
-        when outcome.isSome:
-          y := outcome.getD y
-          measured := true
-          ba.Send θ'
-      when gA and baDone and not answered:
-        answered := true
-        ab.Send (aliceMsg x θ π pa au θ')
-      when gB and abDone and not judged:
-        judged := true
-        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+      catchup
       ab.Deliver
       when answered and not toBob:
         abDone := true
@@ -611,41 +523,11 @@ where
         key.ToBob (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
       reply out.ab.Done
     on out.vb.Read =>
-      (sA, gA, sB, gB) <- key.Look
-      when sA and not aliceSent:
-        aliceSent := true
-        qm.Prepare (x, θ)
-      when sB and not measured:
-        outcome <- qm.Measure θ'
-        when outcome.isSome:
-          y := outcome.getD y
-          measured := true
-          ba.Send θ'
-      when gA and baDone and not answered:
-        answered := true
-        ab.Send (aliceMsg x θ π pa au θ')
-      when gB and abDone and not judged:
-        judged := true
-        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+      catchup
       said <- vb.Read
       reply out.vb.Message said
     on out.vb.Deliver =>
-      (sA, gA, sB, gB) <- key.Look
-      when sA and not aliceSent:
-        aliceSent := true
-        qm.Prepare (x, θ)
-      when sB and not measured:
-        outcome <- qm.Measure θ'
-        when outcome.isSome:
-          y := outcome.getD y
-          measured := true
-          ba.Send θ'
-      when gA and baDone and not answered:
-        answered := true
-        ab.Send (aliceMsg x θ π pa au θ')
-      when gB and abDone and not judged:
-        judged := true
-        vb.Send (bobFinish (ℓ := ℓ) y θ' (aliceMsg x θ π pa au θ')).1
+      catchup
       vb.Deliver
       when judged and not toAlice:
         toAlice := true

@@ -7,7 +7,6 @@ which Eve sees only that a qubit was sent, and can drop it. The key pads one qub
 one (a second `Send` is dropped), and Bob decrypts only what arrived.
 -/
 import ACLang
-import ACHelpers
 import ACQuantum
 
 open AcSpec ACLang ACQuantum ACQuantum.Qubit CategoryTheory MonoidalCategory

@@ -17,10 +17,6 @@ name = "ACClassical"
 path = "../ac-classical"
 
 [[require]]
-name = "ACHelpers"
-path = "../ac-helpers"
-
-[[require]]
 name = "ACLang"
 path = "../ac-lang"
 
