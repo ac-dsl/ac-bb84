@@ -1,7 +1,8 @@
 # ac-bb84: BB84 and the toy protocols that lead to it
 
 For agents picking up work on the AC stack. Working rules: `../ac-core/AGENTS.md` (§ Working on the
-stack). The model is `../ac-quantum`.
+stack). The model is `../ac-quantum`. `plans/` was dropped here in `46d93f1` and in ac-quantum in
+`2cd9a54`; a plan named below is read with `git show <commit>~1:plans/X.md` in its repository.
 
 ## State
 
