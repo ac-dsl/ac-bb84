@@ -43,10 +43,11 @@ abbrev bb84Proto (n m k ℓ t : ℕ) :=
 
 /-- **BB84 + One-Time Pad constructs `ACStd.SEC_ABORT (Bits ℓ)`** against arbitrary quantum
 distinguishers, directly composing `bb84_secure_from_assumptions` (`ac-bb84`) with the model-generic
-`ACOtp.Lang.otp_abort_secure_holds` (`ac-otp`, instantiated at `C := QSys`, `G := Bits ℓ`). -/
+`ACOtp.Lang.otp_abort_secure_holds` (`ac-otp`, instantiated at `C := QSys`, `G := Bits ℓ`),
+assuming only `ACQuantum.UncertaintyRelation`. -/
 theorem bb84_otp_secure_from_assumptions
     (n m k ℓ t : ℕ) {ν : ℝ} (hν0 : 0 < ν) (hν1 : ν ≤ 1 / 2)
-    (hQI : ACQuantum.QIFacts) (hSamp : ACQuantum.SamplingBound) :
+    (hEUR : ACQuantum.UncertaintyRelation) :
     letI : AddCommGroup (Bits ℓ) := ACQKD.bitsAddCommGroup ℓ
     ∃ (βR : AC.Converter _ (deliverSecAbort.out (C := QSys) (Bits ℓ)).iface)
       (σ : AC.Converter (SEC_ABORT.E (C := QSys) (Bits ℓ)).iface _),
@@ -61,7 +62,7 @@ theorem bb84_otp_secure_from_assumptions
       (fun _ => honestAbort n m k)
       (fun _ => bb84Eps m k ℓ t ν) := by
   let : AddCommGroup (Bits ℓ) := ACQKD.bitsAddCommGroup ℓ
-  have hbb84 := bb84_secure_from_assumptions n m k ℓ t hν0 hν1 hQI hSamp
+  have hbb84 := bb84_secure_from_assumptions n m k ℓ t hν0 hν1 hEUR
   have hotp := ACOtp.Lang.otp_abort_secure_holds (C := QSys) (Bits ℓ)
   have hframe := hbb84.frame (AUTH1 (C := QSys) (Bits ℓ)) (deliver1 (C := QSys) (Bits ℓ))
     (𝒟a := Set.univ) (𝒟s := Set.univ)

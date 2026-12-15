@@ -18,9 +18,10 @@ Rev. Mod. Phys. 94, 2022, §IV):
      - `RUN .ideal ↔ Ideal` (`0` error, `PostRunIdeal.obs_ideal_eq_run`)
 3. **Composition (`bb84_secure_from_assumptions`)**: via `bb84_secure_of`.
 
-All quantum information and sampling assumptions (`ACQuantum.QIFacts`, `ACQuantum.SamplingBound`)
-are explicit theorem hypotheses; `#print axioms` checks that ONLY the three standard Lean axioms
-(`propext`, `Classical.choice`, `Quot.sound`) are used.
+The sole remaining hypothesis is the entropic uncertainty relation (`ACQuantum.UncertaintyRelation`);
+the other six assumptions (`SamplingBound`, `SmoothingEvent`, `LeftoverHash`, `DataProcessing`,
+`ChainRule`, `RestrictEvent`) are discharged unconditionally in `ACQuantum`. `#print axioms` checks
+that ONLY the three standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`) are used.
 -/
 import ACBB84.Proofs.QLayer
 import ACBB84.Proofs.PostRun
@@ -29,6 +30,8 @@ import ACBB84.Proofs.PostCorrect
 import ACBB84.Proofs.PostEPR
 import ACBB84.Proofs.PostSecrecy
 import ACBB84.Proofs.PostAvail
+import ACQuantum.Sampling
+import ACQuantum.SmoothToolkit
 
 open ACBB84.PostRun ACBB84.PostRunIdeal ACBB84.PostCorrect ACBB84.PostEPR
   ACBB84.PostSecrecy ACBB84.PostAvail
@@ -44,17 +47,18 @@ def bb84Eps (m k ℓ t : ℕ) (ν : ℝ) : ℝ :=
 
 /-- **Classical post-processing security (`post_secure`)**: constructs `KEY ℓ` from
 `[QMEAS n, [AUTH, [AUTHR, AUTHR]]]` available within `honestAbort n m k` and secure within
-`bb84Eps m k ℓ t ν`, from explicit `QIFacts` and `SamplingBound` hypotheses. -/
+`bb84Eps m k ℓ t ν`, from the sole remaining hypothesis `ACQuantum.UncertaintyRelation`. -/
 theorem post_secure_of
     (n m k ℓ t : ℕ) {ν : ℝ} (hν0 : 0 < ν) (hν1 : ν ≤ 1 / 2)
-    (hQI : ACQuantum.QIFacts) (hSamp : ACQuantum.SamplingBound) :
+    (hEUR : ACQuantum.UncertaintyRelation) :
     post_secure.statement n m k ℓ t (bb84Eps m k ℓ t ν) where
   availability := post_available n m k ℓ t
   security := by
     intro D _
     rw [AC.dist, obs_ideal_eq_run n m k ℓ t D, obs_real_eq_run n m k ℓ t D]
     have hcorr := dist_run_real_mid n m k ℓ t D
-    have hsec := dist_epr_mid_ideal n m k ℓ t hQI hSamp hν0 hν1 D
+    have hsec := dist_epr_mid_ideal n m k ℓ t
+      (ACQuantum.QIFacts.ofUncertainty hEUR) ACQuantum.samplingBound_holds hν0 hν1 D
     have heprM := obs_run_eq_epr .mid n m k ℓ t D
     have heprI := obs_run_eq_epr .ideal n m k ℓ t D
     dsimp only [EPRMode.toRunMode] at heprM heprI
@@ -75,14 +79,15 @@ theorem post_secure_of
     linarith
 
 /-- **Full BB84 QKD security (`bb84_secure`)**: composes `qlayer_secure_holds` and `post_secure_of`
-via `bb84_secure_of`, constructing `KEY ℓ` from `[QCHAN n, [AUTH, [AUTHR, AUTHR]]]`. -/
+via `bb84_secure_of`, constructing `KEY ℓ` from `[QCHAN n, [AUTH, [AUTHR, AUTHR]]]`,
+assuming only `ACQuantum.UncertaintyRelation`. -/
 theorem bb84_secure_from_assumptions
     (n m k ℓ t : ℕ) {ν : ℝ} (hν0 : 0 < ν) (hν1 : ν ≤ 1 / 2)
-    (hQI : ACQuantum.QIFacts) (hSamp : ACQuantum.SamplingBound) :
+    (hEUR : ACQuantum.UncertaintyRelation) :
     bb84_secure.statement n m k ℓ t (bb84Eps m k ℓ t ν) :=
   bb84_secure_of n m k ℓ t (bb84Eps m k ℓ t ν)
     (ACBB84.QLayer.qlayer_secure_holds n)
-    (post_secure_of n m k ℓ t hν0 hν1 hQI hSamp)
+    (post_secure_of n m k ℓ t hν0 hν1 hEUR)
 
 end
 

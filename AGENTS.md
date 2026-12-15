@@ -12,7 +12,7 @@ stack). The model is `../ac-quantum`. `plans/` was dropped here in `46d93f1` and
 | `ACBB84/Toys/T1.lean` | quantum one-time pad: spec + claim `qotp_secure` | spec fixed 2026-11-11 (one-shot channels, Bob decrypts only what arrived); `qotp_correct`, `qotp_secret` proved; `qotp_secure` still open (`HomOn` leaves) |
 | `ACBB84/Toys/T2.lean` | conjugate coding | proved (same basis: the bit; other basis: a fair coin) |
 | `ACBB84/Toys/T3.lean` | intercept-and-resend, one qubit | proved (`guessed`, `missed`: error ½ when the basis is missed, so ¼ overall) |
-| `ACBB84/Toys/T4.lean`, `ACBB84/Proofs/T4.lean` | privacy amplification against quantum side information: `PA` vs `PAU := PA with` a uniform key, `assumption pa_close` | **proved from the leftover hash lemma** (`eps_le_of_lhl`, standard axioms) |
+| `ACBB84/Toys/T4.lean`, `ACBB84/Proofs/T4.lean` | privacy amplification against quantum side information: `PA` vs `PAU := PA with` a uniform key, `assumption pa_close` | **proved unconditionally** (`pa_close_holds`, discharging `LeftoverHash` via `ACQuantum.leftoverHash_holds`, standard axioms) |
 | `ACBB84/Specs.lean` | BB84: `KEY`, `QCHAN`, `AUTH`, `AUTHR`, `QMEAS`, blockers, protocols `qlayer` and `post`, claims `qlayer_secure`, `post_secure`, pipeline `bb84`, `bb84_secure_of` | done (`post` is three messages matching TL17) |
 | `ACBB84/Proofs/QLayer.lean` | `qlayer_secure` | **proved** (`qlayer_secure_holds`, `0` error, standard axioms) |
 | `ACBB84/Proofs/Helpers.lean` | shared BB84 proof helpers (hybrid fusion, register/matrix lemmas) | done |
@@ -22,8 +22,9 @@ stack). The model is `../ac-quantum`. `plans/` was dropped here in `46d93f1` and
 | `ACBB84/Proofs/PostEPR.lean` | `RUN .mid ↔ EPRRun .mid` and `RUN .ideal ↔ EPRRun .ideal` (`obs_run_eq_epr`, `0` error) | **proved** (standard axioms) |
 | `ACBB84/Proofs/PostSecrecy.lean` | `EPRRun .mid ≈[ε_pa + 2·ε_pe] EPRRun .ideal` (`dist_epr_mid_ideal`) | **proved** (from `QIFacts`, `SamplingBound`, standard axioms) |
 | `ACBB84/Proofs/PostAvail.lean` | `post_available` (`honestAbort n m k`) | **proved** (standard axioms) |
-| `ACBB84/Proofs/Post.lean` | `post_secure_of`, `bb84_secure_from_assumptions` | **proved** (end-to-end BB84 QKD security from `QIFacts` and `SamplingBound`, `#guard_msgs` verified: `[propext, Classical.choice, Quot.sound]`) |
-| the quantum-information assumptions | `../ac-quantum/ACQuantum/{Entropy,Assumptions,TL17}.lean` | `QIFacts`, `SamplingBound`, and TL17 reduction (`TL17.lean`) proved; `Hmax_diagonal_le` proved |
+| `ACBB84/Proofs/Post.lean` | `post_secure_of`, `bb84_secure_from_assumptions` | **proved from `UncertaintyRelation` only** (6 of 7 assumptions discharged; `#guard_msgs` verified: `[propext, Classical.choice, Quot.sound]`) |
+| `ACBB84/Proofs/Compose.lean` | `bb84_otp_secure_from_assumptions` | **proved from `UncertaintyRelation` only** (BB84 + OTP → `SEC_ABORT`, `#guard_msgs` verified: `[propext, Classical.choice, Quot.sound]`) |
+| the quantum-information assumptions | `../ac-quantum/ACQuantum/{Entropy,Assumptions,Sampling,Smoothing,PurifiedDist,LeftoverHash,SmoothToolkit,TL17}.lean` | `SamplingBound`, `SmoothingEvent`, `LeftoverHash`, `DataProcessing`, `ChainRule`, `RestrictEvent` **proved unconditionally**; only `UncertaintyRelation` remains |
 
 ## Decisions (user, 2026-11-04)
 
@@ -81,7 +82,7 @@ out to need a definition physlib would rather have otherwise (e.g. cq states as 
 ## Pending
 
 - `qotp_secure` (`ACBB84/Toys/T1.lean`): still open (`HomOn` leaves).
-- Discharging `ACQuantum.QIFacts` and `ACQuantum.SamplingBound` (stages 2–5 above).
+- Discharging the sole remaining hypothesis `ACQuantum.UncertaintyRelation` (stage 5 above; stages 2–4 are done in `../ac-quantum`).
 
 ## Checking work
 

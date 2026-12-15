@@ -11,6 +11,7 @@ only on Alice's first `A.Get`. Using `ACQuantum.QSys.Budget.ofRelease`:
 -/
 import ACBB84.Toys.T4
 import ACQuantum.Route
+import ACQuantum.LeftoverHash
 
 open ACLang ACQuantum ACQuantum.QSys ACQuantum.Route CategoryTheory MonoidalCategory
 open scoped Kronecker
@@ -698,6 +699,17 @@ theorem eps_le_of_lhl (hLHL : LeftoverHash) {ε h : ℝ} (hε : 0 ≤ ε) (hε1 
     rw [show Fintype.card (AC.reg QSys (BB84.Bits ℓ)) = Fintype.card (BB84.Bits ℓ) from
       Fintype.card_congr (Equiv.refl _)]; simp
   exact eps_le n ℓ _ (fun τ => cK ▸ gap_start n ℓ hLHL hε hε1 hh τ) D
+
+/-- **`pa_close`, unconditional** (discharging `LeftoverHash` via `ACQuantum.leftoverHash_holds`):
+no distinguisher tells `PA` from `PAU` by more than `½·√(2^ℓ e^{-h}) + 2ε`. -/
+theorem pa_close_holds {ε h : ℝ} (hε : 0 ≤ ε) (hε1 : ε < 1)
+    (hh : (h : EReal) ≤ HminSmooth ε (cq (src n))) (D : AC.Converter (Pc n ℓ) AC.Interface.verdict) :
+    eps n ℓ D ≤ (1 / 2 : ℝ) * √(2 ^ ℓ * Real.exp (-h)) + 2 * ε :=
+  eps_le_of_lhl n ℓ leftoverHash_holds hε hε1 hh D
+
+/-- info: 'ACBB84.T4.pa_close_holds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms pa_close_holds
 
 end ACBB84.T4
 
