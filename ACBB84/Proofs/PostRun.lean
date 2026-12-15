@@ -10,121 +10,14 @@ and a single quantum register `Qubits n` (`inbox`), and proves:
 -/
 import ACBB84.Proofs.Helpers
 
-open AcSpec ACLang ACQuantum ACQuantum.BB84 ACQuantum.QSys ACBB84.Proofs
+open AcSpec ACLang ACStd ACQuantum ACQuantum.BB84 ACQuantum.QSys ACQuantum.Route ACQKD ACBB84.Proofs
 open CategoryTheory MonoidalCategory Matrix Kronecker MatrixMap
 
 namespace ACBB84.PostRun
 
 noncomputable section
 
-/-! ## Generic `pair` and `convOn` fusion helpers -/
-
-/-- Hybrid `mid` relabelling: puts honest ports left and adversarial ports right. -/
-def qMid (H₁ E₁ H₂ E₂ : QIface QSys) :
-    QRelabel ((H₁.sum E₁).sum (H₂.sum E₂)) ((H₁.sum H₂).sum (E₁.sum E₂)) where
-  f | .inl (.inl h) => .inl (.inl h)
-    | .inl (.inr h) => .inr (.inl h)
-    | .inr (.inl e) => .inl (.inr e)
-    | .inr (.inr e) => .inr (.inr e)
-  hQ j := by rcases j with (h | h) | (e | e) <;> rfl
-  hqIn j := by rcases j with (h | h) | (e | e) <;> rfl
-  hA j := by rcases j with (h | h) | (e | e) <;> rfl
-  hqOut j := by rcases j with (h | h) | (e | e) <;> rfl
-
-/-- Flatten `((I₁.sum I₂)).iface` into `J₁ ⊕ᵢ J₂` given relabellings on each summand. -/
-def sumFlatRel {I₁ I₂ : QIface QSys} {J₁ J₂ : AC.Interface QSys}
-    (m₁ : AC.Relabel I₁.iface J₁) (m₂ : AC.Relabel I₂.iface J₂) :
-    AC.Relabel (I₁.sum I₂).iface (J₁ ⊕ᵢ J₂) :=
-  (QIface.sumRelabel I₁ I₂).comp (AC.Relabel.sum m₁ m₂)
-
-private theorem restrict_par_inl {P₁ P₂ Q₁ Q₂ : AC.Interface QSys}
-    (R₁ : AC.Resource P₁) (R₂ : AC.Resource P₂)
-    (m₁ : AC.Relabel P₁ Q₁) (m₂ : AC.Relabel P₂ Q₂) (i : Q₁.Port) :
-    ((AC.Resource.par R₁ R₂).restrict (AC.Relabel.sum m₁ m₂)).step (.inl i) =
-      (eqToHom (m₁.hIn i) ▷ (R₂.State ⊗ R₁.State)) ≫
-        ((α_ (P₁.In (m₁.f i)) R₂.State R₁.State).inv ≫
-          (β_ (P₁.In (m₁.f i)) R₂.State).hom ▷ R₁.State ≫
-          (α_ R₂.State (P₁.In (m₁.f i)) R₁.State).hom ≫
-          R₂.State ◁ R₁.step (m₁.f i) ≫
-          (α_ R₂.State (P₁.Out (m₁.f i)) R₁.State).inv ≫
-          (β_ (P₁.Out (m₁.f i)) R₂.State).inv ▷ R₁.State ≫
-          (α_ (P₁.Out (m₁.f i)) R₂.State R₁.State).hom) ≫
-        (eqToHom (m₁.hOut i).symm ▷ (R₂.State ⊗ R₁.State)) := rfl
-
-private theorem restrict_par_inr {P₁ P₂ Q₁ Q₂ : AC.Interface QSys}
-    (R₁ : AC.Resource P₁) (R₂ : AC.Resource P₂)
-    (m₁ : AC.Relabel P₁ Q₁) (m₂ : AC.Relabel P₂ Q₂) (j : Q₂.Port) :
-    ((AC.Resource.par R₁ R₂).restrict (AC.Relabel.sum m₁ m₂)).step (.inr j) =
-      (eqToHom (m₂.hIn j) ▷ (R₂.State ⊗ R₁.State)) ≫
-        ((α_ (P₂.In (m₂.f j)) R₂.State R₁.State).inv ≫
-          R₂.step (m₂.f j) ▷ R₁.State ≫
-          (α_ (P₂.Out (m₂.f j)) R₂.State R₁.State).hom) ≫
-        (eqToHom (m₂.hOut j).symm ▷ (R₂.State ⊗ R₁.State)) := rfl
-
-/-- Restricting a `Resource.par` along `m₁ ⊕ m₂` commutes with `par`. -/
-def parRestrictIso {P₁ P₂ Q₁ Q₂ : AC.Interface QSys}
-    (R₁ : AC.Resource P₁) (R₂ : AC.Resource P₂)
-    (m₁ : AC.Relabel P₁ Q₁) (m₂ : AC.Relabel P₂ Q₂) :
-    AC.Resource.Iso
-      ((AC.Resource.par R₁ R₂).restrict (AC.Relabel.sum m₁ m₂))
-      (AC.Resource.par (R₁.restrict m₁) (R₂.restrict m₂)) where
-  e := Iso.refl _
-  init := by simp [AC.Resource.restrict, AC.Resource.par]
-  step j := by
-    rcases j with i | j
-    · rw [restrict_par_inl]
-      simp only [AC.Resource.par, AC.Resource.restrict_step, AC.Resource.restrict_State,
-        Iso.refl_hom, MonoidalCategory.whiskerLeft_id, Category.id_comp, Category.comp_id, Category.assoc]
-      rw [associator_inv_naturality_left_assoc, ← comp_whiskerRight_assoc,
-        BraidedCategory.braiding_naturality_left, comp_whiskerRight_assoc,
-        associator_naturality_middle_assoc, ← MonoidalCategory.whiskerLeft_comp_assoc,
-        ← associator_naturality_left, ← comp_whiskerRight_assoc,
-        ← BraidedCategory.braiding_inv_naturality_right, comp_whiskerRight_assoc,
-        ← associator_inv_naturality_middle_assoc, ← MonoidalCategory.whiskerLeft_comp_assoc,
-        Category.assoc]
-    · rw [restrict_par_inr]
-      simp only [AC.Resource.par, AC.Resource.restrict_step, AC.Resource.restrict_State,
-        Iso.refl_hom, MonoidalCategory.whiskerLeft_id, Category.id_comp, Category.comp_id, Category.assoc]
-      rw [associator_inv_naturality_left_assoc, ← comp_whiskerRight_assoc,
-        ← associator_naturality_left, ← comp_whiskerRight_assoc, Category.assoc]
-
-/-- Fuse two `HSystem`s side by side to simulate `W₁.pair W₂`. -/
-def pairFusedHom {H₁ E₁ H₂ E₂ : QIface QSys}
-    {R₁ : HSystem (QIface.empty (C := QSys)) (H₁.sum E₁)}
-    {R₂ : HSystem (QIface.empty (C := QSys)) (H₂.sum E₂)}
-    {H₁' E₁' H₂' E₂' : AC.Interface QSys}
-    {mH₁ : AC.Relabel H₁.iface H₁'} {mE₁ : AC.Relabel E₁.iface E₁'}
-    {mH₂ : AC.Relabel H₂.iface H₂'} {mE₂ : AC.Relabel E₂.iface E₂'}
-    {W₁ : AC.Converter (AC.Interface.empty (C := QSys)) (H₁' ⊕ᵢ E₁')}
-    {W₂ : AC.Converter (AC.Interface.empty (C := QSys)) (H₂' ⊕ᵢ E₂')}
-    (h₁ : AC.Resource.Hom (R₁.res.restrict (sumFlatRel mH₁ mE₁)) W₁.toRes)
-    (h₂ : AC.Resource.Hom (R₂.res.restrict (sumFlatRel mH₂ mE₂)) W₂.toRes) :
-    AC.Resource.Hom
-      (((HSystem.par R₁ R₂).relabel (qMid H₁ E₁ H₂ E₂)).res.restrict
-        (sumFlatRel (sumFlatRel mH₁ mH₂) (sumFlatRel mE₁ mE₂)))
-      (W₁.pair W₂).toRes := by
-  let mTarget : AC.Relabel ((H₁.sum E₁).sum (H₂.sum E₂)).iface ((H₁' ⊕ᵢ H₂') ⊕ᵢ (E₁' ⊕ᵢ E₂')) :=
-    (QIface.sumRelabel (H₁.sum E₁) (H₂.sum E₂)).comp
-      ((AC.Relabel.sum (sumFlatRel mH₁ mE₁) (sumFlatRel mH₂ mE₂)).comp
-        (AC.Relabel.mid H₁' E₁' H₂' E₂'))
-  let hRe := ((HSystem.relabelIso (HSystem.par R₁ R₂) (qMid H₁ E₁ H₂ E₂)).restrict
-      (sumFlatRel (sumFlatRel mH₁ mH₂) (sumFlatRel mE₁ mE₂))).trans
-    ((AC.restrictRestrictIso (qMid H₁ E₁ H₂ E₂).toRelabel
-        (sumFlatRel (sumFlatRel mH₁ mH₂) (sumFlatRel mE₁ mE₂)) (HSystem.par R₁ R₂).res).trans
-      (AC.restrictCongrIso _ mTarget (fun j => by rcases j with (h | h) | (e | e) <;> rfl)
-        (HSystem.par R₁ R₂).res))
-  let hSplit := (AC.restrictRestrictIso (QIface.sumRelabel (H₁.sum E₁) (H₂.sum E₂)) _
-      (HSystem.par R₁ R₂).res).symm.trans
-    ((AC.restrictRestrictIso (AC.Relabel.sum (sumFlatRel mH₁ mE₁) (sumFlatRel mH₂ mE₂))
-      (AC.Relabel.mid H₁' E₁' H₂' E₂') _).symm)
-  let hPar : AC.Resource.Hom
-      (((HSystem.par R₁ R₂).res.restrict (QIface.sumRelabel (H₁.sum E₁) (H₂.sum E₂))).restrict
-        (AC.Relabel.sum (sumFlatRel mH₁ mE₁) (sumFlatRel mH₂ mE₂)))
-      (AC.Resource.par W₁.toRes W₂.toRes) :=
-    ((HSystem.parHom R₁ R₂).restrict _).comp
-      ((parRestrictIso R₁.res R₂.res (sumFlatRel mH₁ mE₁) (sumFlatRel mH₂ mE₂)).toHom.comp
-        ((AC.Resource.Hom.parL h₁ _).comp (AC.Resource.Hom.parR _ h₂)))
-  exact (hRe.trans hSplit).toHom.comp ((hPar.restrict _).comp (AC.pairIso W₁ W₂).symm.toHom)
+/-! ## Generic `convOn` fusion helpers -/
 
 private theorem embedL_precomp {P K : AC.Interface QSys} {A A' B : QSys}
     (f : A' ⟶ A) (p : AC.Prog P A B) :
@@ -246,47 +139,57 @@ section Interfaces
 
 variable (n m k ℓ t : ℕ)
 
+/-- `QIface` views of `ACStd.KEY_ABORT (Bits ℓ)`. -/
+abbrev KeyA (ℓ : ℕ) : QIface QSys := QIface.ofCIface (KEY_ABORT.A (C := QSys) (Bits ℓ))
+abbrev KeyB (ℓ : ℕ) : QIface QSys := QIface.ofCIface (KEY_ABORT.B (C := QSys) (Bits ℓ))
+abbrev KeyH (ℓ : ℕ) : QIface QSys := QIface.ofCIface (KEY_ABORT.H (C := QSys) (Bits ℓ))
+abbrev KeyE (ℓ : ℕ) : QIface QSys := QIface.ofCIface (KEY_ABORT.E (C := QSys) (Bits ℓ))
+
 /-- The 4 adversarial interfaces of `post`'s assumed resources, as one `QIface`. -/
 abbrev EPost : QIface QSys :=
-  (QMEAS.E n).sum ((AUTH.E (AliceMsg n m k ℓ t)).sum ((AUTHR.E (BobMsg n)).sum (AUTHR.E Bool)))
+  (QMEAS.E n).sum ((QIface.ofCIface (AUTH1.E (C := QSys) (AliceMsg n m k ℓ t))).sum
+    ((QIface.ofCIface (AUTH1_BA.E (C := QSys) (BobMsg n))).sum (QIface.ofCIface (AUTH1_BA.E (C := QSys) Bool))))
 
 /-- The 4 honest interfaces of `post`'s assumed resources, as one `QIface`. -/
 abbrev HAssump : QIface QSys :=
-  (QMEAS.H n).sum ((AUTH.H (AliceMsg n m k ℓ t)).sum ((AUTHR.H (BobMsg n)).sum (AUTHR.H Bool)))
+  (QMEAS.H n).sum ((QIface.ofCIface (AUTH1.H (C := QSys) (AliceMsg n m k ℓ t))).sum
+    ((QIface.ofCIface (AUTH1_BA.H (C := QSys) (BobMsg n))).sum (QIface.ofCIface (AUTH1_BA.H (C := QSys) Bool))))
 
 /-- The 4 Alice interfaces of `post`'s assumed resources. -/
 abbrev AAssump : QIface QSys :=
-  (QMEAS.A n).sum ((AUTH.A (AliceMsg n m k ℓ t)).sum ((AUTHR.A (BobMsg n)).sum (AUTHR.A Bool)))
+  (QMEAS.A n).sum ((QIface.ofCIface (AUTH1.A (C := QSys) (AliceMsg n m k ℓ t))).sum
+    ((QIface.ofCIface (AUTH1_BA.A (C := QSys) (BobMsg n))).sum (QIface.ofCIface (AUTH1_BA.A (C := QSys) Bool))))
 
 /-- The 4 Bob interfaces of `post`'s assumed resources. -/
 abbrev BAssump : QIface QSys :=
-  (QMEAS.B n).sum ((AUTH.B (AliceMsg n m k ℓ t)).sum ((AUTHR.B (BobMsg n)).sum (AUTHR.B Bool)))
+  (QMEAS.B n).sum ((QIface.ofCIface (AUTH1.B (C := QSys) (AliceMsg n m k ℓ t))).sum
+    ((QIface.ofCIface (AUTH1_BA.B (C := QSys) (BobMsg n))).sum (QIface.ofCIface (AUTH1_BA.B (C := QSys) Bool))))
 
 /-- The combined outer interface of `post_secure`, as one `QIface`. -/
-abbrev PostI : QIface QSys := (KEY.H ℓ).sum (EPost n m k ℓ t)
+abbrev PostI : QIface QSys := (KeyH ℓ).sum (EPost n m k ℓ t)
 
 /-- The categorical adversarial interface of `post_secure` (nested `⊕ᵢ`). -/
 abbrev EPostIface : AC.Interface QSys :=
-  (QMEAS.E n).iface ⊕ᵢ ((AUTH.E (AliceMsg n m k ℓ t)).iface ⊕ᵢ
-    ((AUTHR.E (BobMsg n)).iface ⊕ᵢ (AUTHR.E Bool).iface))
+  (QMEAS.E n).iface ⊕ᵢ ((AUTH1.E (C := QSys) (AliceMsg n m k ℓ t)).iface ⊕ᵢ
+    ((AUTH1_BA.E (C := QSys) (BobMsg n)).iface ⊕ᵢ (AUTH1_BA.E (C := QSys) Bool).iface))
 
 /-- The categorical honest interface of `post`'s assumed resources (nested `⊕ᵢ`). -/
 abbrev HAssumpIface : AC.Interface QSys :=
-  (QMEAS.H n).iface ⊕ᵢ ((AUTH.H (AliceMsg n m k ℓ t)).iface ⊕ᵢ
-    ((AUTHR.H (BobMsg n)).iface ⊕ᵢ (AUTHR.H Bool).iface))
+  (QMEAS.H n).iface ⊕ᵢ ((AUTH1.H (C := QSys) (AliceMsg n m k ℓ t)).iface ⊕ᵢ
+    ((AUTH1_BA.H (C := QSys) (BobMsg n)).iface ⊕ᵢ (AUTH1_BA.H (C := QSys) Bool).iface))
 
 /-- The categorical Alice interface of `post.alice` (nested `⊕ᵢ`). -/
 abbrev AAssumpIface : AC.Interface QSys :=
-  (QMEAS.A n).iface ⊕ᵢ ((AUTH.A (AliceMsg n m k ℓ t)).iface ⊕ᵢ
-    ((AUTHR.A (BobMsg n)).iface ⊕ᵢ (AUTHR.A Bool).iface))
+  (QMEAS.A n).iface ⊕ᵢ ((AUTH1.A (C := QSys) (AliceMsg n m k ℓ t)).iface ⊕ᵢ
+    ((AUTH1_BA.A (C := QSys) (BobMsg n)).iface ⊕ᵢ (AUTH1_BA.A (C := QSys) Bool).iface))
 
 /-- The categorical Bob interface of `post.bob` (nested `⊕ᵢ`). -/
 abbrev BAssumpIface : AC.Interface QSys :=
-  (QMEAS.B n).iface ⊕ᵢ ((AUTH.B (AliceMsg n m k ℓ t)).iface ⊕ᵢ
-    ((AUTHR.B (BobMsg n)).iface ⊕ᵢ (AUTHR.B Bool).iface))
+  (QMEAS.B n).iface ⊕ᵢ ((AUTH1.B (C := QSys) (AliceMsg n m k ℓ t)).iface ⊕ᵢ
+    ((AUTH1_BA.B (C := QSys) (BobMsg n)).iface ⊕ᵢ (AUTH1_BA.B (C := QSys) Bool).iface))
 
 /-- The categorical outer interface of `post_secure`. -/
-abbrev PostIface : AC.Interface QSys := (KEY.H ℓ).iface ⊕ᵢ EPostIface n m k ℓ t
+abbrev PostIface : AC.Interface QSys := (KeyH ℓ).iface ⊕ᵢ EPostIface n m k ℓ t
 
 /-- Flatten `(EPost).iface` to `EPostIface`. -/
 def ePostRel : AC.Relabel (EPost n m k ℓ t).iface (EPostIface n m k ℓ t) :=
@@ -588,18 +491,26 @@ variable (n m k ℓ t : ℕ)
 /-- Categorical assumed resource of `post_secure`. -/
 abbrev assumpRes : AC.Converter (AC.Interface.empty (C := QSys))
     (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t) :=
-  (QMEAS n).pair ((AUTH (AliceMsg n m k ℓ t)).pair ((AUTHR (BobMsg n)).pair (AUTHR Bool)))
+  (QMEAS n).pair ((AUTH1 (C := QSys) (AliceMsg n m k ℓ t)).pair
+    ((AUTH1_BA (C := QSys) (BobMsg n)).pair (AUTH1_BA (C := QSys) Bool)))
 
 /-- Step 1: `[ba, vb]`. -/
 abbrev baVbSys : HSystem (QIface.empty (C := QSys))
-    (((AUTHR.H (BobMsg n)).sum (AUTHR.H Bool)).sum ((AUTHR.E (BobMsg n)).sum (AUTHR.E Bool))) :=
-  (HSystem.par (AUTHR.hsys (BobMsg n)) (AUTHR.hsys Bool)).relabel (qMid _ _ _ _)
+    (((QIface.ofCIface (AUTH1_BA.H (C := QSys) (BobMsg n))).sum
+        (QIface.ofCIface (AUTH1_BA.H (C := QSys) Bool))).sum
+      ((QIface.ofCIface (AUTH1_BA.E (C := QSys) (BobMsg n))).sum
+        (QIface.ofCIface (AUTH1_BA.E (C := QSys) Bool)))) :=
+  (HSystem.par (auth1BAHsys (BobMsg n)) (auth1BAHsys Bool)).relabel (qMid _ _ _ _)
 
 /-- Step 2: `[ab, [ba, vb]]`. -/
 abbrev abBaVbSys : HSystem (QIface.empty (C := QSys))
-    (((AUTH.H (AliceMsg n m k ℓ t)).sum ((AUTHR.H (BobMsg n)).sum (AUTHR.H Bool))).sum
-      ((AUTH.E (AliceMsg n m k ℓ t)).sum ((AUTHR.E (BobMsg n)).sum (AUTHR.E Bool)))) :=
-  (HSystem.par (AUTH.hsys (AliceMsg n m k ℓ t)) (baVbSys n)).relabel (qMid _ _ _ _)
+    (((QIface.ofCIface (AUTH1.H (C := QSys) (AliceMsg n m k ℓ t))).sum
+        ((QIface.ofCIface (AUTH1_BA.H (C := QSys) (BobMsg n))).sum
+          (QIface.ofCIface (AUTH1_BA.H (C := QSys) Bool)))).sum
+      ((QIface.ofCIface (AUTH1.E (C := QSys) (AliceMsg n m k ℓ t))).sum
+        ((QIface.ofCIface (AUTH1_BA.E (C := QSys) (BobMsg n))).sum
+          (QIface.ofCIface (AUTH1_BA.E (C := QSys) Bool))))) :=
+  (HSystem.par (auth1Hsys (AliceMsg n m k ℓ t)) (baVbSys n)).relabel (qMid _ _ _ _)
 
 /-- Step 3: `[qm, [ab, [ba, vb]]]` fused into one flat `HSystem` over `HAssump.sum EPost`. -/
 abbrev assumpSys : HSystem (QIface.empty (C := QSys)) ((HAssump n m k ℓ t).sum (EPost n m k ℓ t)) :=
@@ -617,8 +528,8 @@ def assumpFusedHom :
       ((assumpSys n m k ℓ t).res.restrict (sumFlatRel (hAssumpRel n m k ℓ t) (ePostRel n m k ℓ t)))
       (assumpRes n m k ℓ t).toRes :=
   pairFusedHom (baseUnsumHom (QMEAS.hsys n))
-    (pairFusedHom (baseUnsumHom (AUTH.hsys (AliceMsg n m k ℓ t)))
-      (pairFusedHom (baseUnsumHom (AUTHR.hsys (BobMsg n))) (baseUnsumHom (AUTHR.hsys Bool))))
+    (pairFusedHom (auth1HsysHom (AliceMsg n m k ℓ t))
+      (pairFusedHom (auth1BAHsysHom (BobMsg n)) (auth1BAHsysHom Bool)))
 
 /-! ## Fusing the real world (`post` on `assumpSys`) -/
 
@@ -640,8 +551,8 @@ private abbrev postAssocIn :
   hqOut j := by rcases j with (a | a | a | a) | ((b | b | b | b) | e) <;> rfl
 
 private abbrev postMidSwap :
-    QRelabel ((KEY.A ℓ).sum ((BAssump n m k ℓ t).sum (EPost n m k ℓ t)))
-      ((BAssump n m k ℓ t).sum ((KEY.A ℓ).sum (EPost n m k ℓ t))) where
+    QRelabel ((KeyA ℓ).sum ((BAssump n m k ℓ t).sum (EPost n m k ℓ t)))
+      ((BAssump n m k ℓ t).sum ((KeyA ℓ).sum (EPost n m k ℓ t))) where
   f | .inl b => .inr (.inl b) | .inr (.inl a) => .inl a | .inr (.inr e) => .inr (.inr e)
   hQ j := by rcases j with b | a | e <;> rfl
   hqIn j := by rcases j with b | a | e <;> rfl
@@ -649,7 +560,7 @@ private abbrev postMidSwap :
   hqOut j := by rcases j with b | a | e <;> rfl
 
 private abbrev postOut :
-    QRelabel ((KEY.B ℓ).sum ((KEY.A ℓ).sum (EPost n m k ℓ t))) (PostI n m k ℓ t) where
+    QRelabel ((KeyB ℓ).sum ((KeyA ℓ).sum (EPost n m k ℓ t))) (PostI n m k ℓ t) where
   f | .inl (.inl a) => .inr (.inl a) | .inl (.inr b) => .inl b | .inr e => .inr (.inr e)
   hQ j := by rcases j with (a | b) | e <;> rfl
   hqIn j := by rcases j with (a | b) | e <;> rfl
@@ -679,12 +590,12 @@ def realFusedHom :
         | .inr (.inr (.inr (.inr b))) => .inr (.inr (.inr (.inr b))),
       hIn := fun x => by rcases x with (a | a | a | a) | (b | b | b | b) <;> rfl,
       hOut := fun x => by rcases x with (a | a | a | a) | (b | b | b | b) <;> rfl }
-  let ρout : AC.Relabel ((KEY.A ℓ).iface ⊕ᵢ (KEY.B ℓ).iface) (KEY.H ℓ).iface :=
+  let ρout : AC.Relabel ((KeyA ℓ).iface ⊕ᵢ (KeyB ℓ).iface) (KeyH ℓ).iface :=
     { f := id, hIn := fun x => by cases x <;> rfl, hOut := fun x => by cases x <;> rfl }
   have hpost : post n m k ℓ t =
       (AC.Converter.relay ρin).comp
       ((((post.alice n m k ℓ t).parL (BAssumpIface n m k ℓ t)).comp
-        (AC.Converter.parR (KEY.A ℓ).iface (post.bob n m k ℓ t))).comp
+        (AC.Converter.parR (KeyA ℓ).iface (post.bob n m k ℓ t))).comp
         (AC.Converter.relay ρout)) := by
     rw [post.eq_def]; rfl
   rw [hpost]
@@ -694,9 +605,9 @@ def realFusedHom :
   let mB : AC.Relabel (BAssumpIface n m k ℓ t) (BAssump n m k ℓ t).iface :=
     { f := id, hIn := fun j => by rcases j with b | b | b | b <;> rfl,
       hOut := fun j => by rcases j with b | b | b | b <;> rfl }
-  let idA : AC.Relabel (KEY.A ℓ).iface (KEY.A ℓ).iface :=
+  let idA : AC.Relabel (KeyA ℓ).iface (KeyA ℓ).iface :=
     { f := id, hIn := fun _ => rfl, hOut := fun _ => rfl }
-  let idB : AC.Relabel (KEY.B ℓ).iface (KEY.B ℓ).iface :=
+  let idB : AC.Relabel (KeyB ℓ).iface (KeyB ℓ).iface :=
     { f := id, hIn := fun _ => rfl, hOut := fun _ => rfl }
   let R0 := (assumpSys n m k ℓ t).relabel (postAssocIn n m k ℓ t)
   let R1 := HSystem.besideL (post.alice.hsys n m k ℓ t) R0
@@ -707,8 +618,8 @@ def realFusedHom :
       ((BAssump n m k ℓ t).sum (EPost n m k ℓ t)).iface :=
     { f := id, hIn := fun j => by rcases j with (b | b | b | b) | (e | e | e | e) <;> rfl,
       hOut := fun j => by rcases j with (b | b | b | b) | (e | e | e | e) <;> rfl }
-  let eSumA : AC.Relabel ((KEY.A ℓ).iface ⊕ᵢ EPostIface n m k ℓ t)
-      ((KEY.A ℓ).sum (EPost n m k ℓ t)).iface :=
+  let eSumA : AC.Relabel ((KeyA ℓ).iface ⊕ᵢ EPostIface n m k ℓ t)
+      ((KeyA ℓ).sum (EPost n m k ℓ t)).iface :=
     { f := id, hIn := fun j => by rcases j with a | (e | e | e | e) <;> rfl,
       hOut := fun j => by rcases j with a | (e | e | e | e) <;> rfl }
   -- Step A: `R0.res.restrict sumRelabel ⟶ ((Z0.restrict assoc).restrict (mA ⊕ eSum))`
@@ -731,7 +642,7 @@ def realFusedHom :
   -- Step B: attach `alice.hsys` via `besideLHom`, convert to `post.alice` via `convOn_parL_iso`
   let Z0assoc := Z0.restrict (AC.Relabel.assoc (AAssumpIface n m k ℓ t) (BAssumpIface n m k ℓ t) (EPostIface n m k ℓ t))
   let h1a : AC.Resource.Hom
-      (R1.res.restrict (QIface.sumRelabel (KEY.A ℓ) ((BAssump n m k ℓ t).sum (EPost n m k ℓ t))))
+      (R1.res.restrict (QIface.sumRelabel (KeyA ℓ) ((BAssump n m k ℓ t).sum (EPost n m k ℓ t))))
       (AC.attach ((post.alice.hsys n m k ℓ t).conv.parL ((BAssump n m k ℓ t).sum (EPost n m k ℓ t)).iface)
         ((Z0assoc.restrict (AC.Relabel.sum (AC.Relabel.id _) eSum)).restrict
           (AC.Relabel.sum mA (AC.Relabel.id _)))) :=
@@ -754,27 +665,27 @@ def realFusedHom :
   let h1 := h1a.comp h1b.toHom
   let hpass := AC.parLPassIso (post.alice n m k ℓ t) eSum Z0assoc
   let hpar := AC.parLParLIso (post.alice n m k ℓ t) (BAssumpIface n m k ℓ t) (EPostIface n m k ℓ t) Z0
-  let mMid : AC.Relabel ((KEY.A ℓ).iface ⊕ᵢ ((BAssump n m k ℓ t).sum (EPost n m k ℓ t)).iface)
-      ((BAssump n m k ℓ t).iface ⊕ᵢ ((KEY.A ℓ).sum (EPost n m k ℓ t)).iface) :=
+  let mMid : AC.Relabel ((KeyA ℓ).iface ⊕ᵢ ((BAssump n m k ℓ t).sum (EPost n m k ℓ t)).iface)
+      ((BAssump n m k ℓ t).iface ⊕ᵢ ((KeyA ℓ).sum (EPost n m k ℓ t)).iface) :=
     { f := fun | .inl b => .inr (.inl b) | .inr (.inl a) => .inl a | .inr (.inr e) => .inr (.inr e),
       hIn := fun j => by rcases j with b | a | e <;> rfl,
       hOut := fun j => by rcases j with b | a | e <;> rfl }
   let Z1 := AC.attach (((post.alice n m k ℓ t).parL (BAssumpIface n m k ℓ t)).parL (EPostIface n m k ℓ t)) Z0
-  let Z1swap := Z1.restrict (AC.Relabel.midSwap (KEY.A ℓ).iface (BAssumpIface n m k ℓ t) (EPostIface n m k ℓ t))
+  let Z1swap := Z1.restrict (AC.Relabel.midSwap (KeyA ℓ).iface (BAssumpIface n m k ℓ t) (EPostIface n m k ℓ t))
   let h1' : AC.Resource.Hom
-      (R2.res.restrict (QIface.sumRelabel (BAssump n m k ℓ t) ((KEY.A ℓ).sum (EPost n m k ℓ t))))
+      (R2.res.restrict (QIface.sumRelabel (BAssump n m k ℓ t) ((KeyA ℓ).sum (EPost n m k ℓ t))))
       ((Z1swap.restrict (AC.Relabel.sum (AC.Relabel.id _) eSumA)).restrict
         (AC.Relabel.sum mB (AC.Relabel.id _))) :=
     ((((HSystem.relabelIso R1 (postMidSwap n m k ℓ t)).restrict _).trans
       (AC.restrictRestrictIso _ _ _)).trans
-      ((AC.restrictCongrIso _ ((QIface.sumRelabel (KEY.A ℓ) ((BAssump n m k ℓ t).sum (EPost n m k ℓ t))).comp mMid)
+      ((AC.restrictCongrIso _ ((QIface.sumRelabel (KeyA ℓ) ((BAssump n m k ℓ t).sum (EPost n m k ℓ t))).comp mMid)
           (fun j => by rcases j with b | a | e <;> rfl) _).trans
         (AC.restrictRestrictIso _ _ _).symm)).toHom.comp
     (((h1.comp hpass.toHom).restrict mMid).comp
       (((AC.restrictRestrictIso _ _ _).trans
         ((AC.restrictCongrIso _
-            ((AC.Relabel.assocInv (KEY.A ℓ).iface (BAssumpIface n m k ℓ t) (EPostIface n m k ℓ t)).comp
-              ((AC.Relabel.midSwap (KEY.A ℓ).iface (BAssumpIface n m k ℓ t) (EPostIface n m k ℓ t)).comp
+            ((AC.Relabel.assocInv (KeyA ℓ).iface (BAssumpIface n m k ℓ t) (EPostIface n m k ℓ t)).comp
+              ((AC.Relabel.midSwap (KeyA ℓ).iface (BAssumpIface n m k ℓ t) (EPostIface n m k ℓ t)).comp
                 ((AC.Relabel.sum (AC.Relabel.id _) eSumA).comp (AC.Relabel.sum mB (AC.Relabel.id _)))))
             (fun j => by rcases j with (b | b | b | b) | (a | (e | e | e | e)) <;> rfl) _).trans
           ((AC.restrictRestrictIso _ _ _).symm))).trans
@@ -784,52 +695,52 @@ def realFusedHom :
   -- Step C: attach `bob.hsys` via `besideLHom`, convert to `post.bob` via `convOn_parL_iso`
   let h2a := (HSystem.besideLHom (post.bob.hsys n m k ℓ t) R2).comp (AC.Resource.Hom.under _ h1')
   let h2b : AC.Resource.Iso
-      (AC.attach ((post.bob.hsys n m k ℓ t).conv.parL ((KEY.A ℓ).sum (EPost n m k ℓ t)).iface)
+      (AC.attach ((post.bob.hsys n m k ℓ t).conv.parL ((KeyA ℓ).sum (EPost n m k ℓ t)).iface)
         ((Z1swap.restrict (AC.Relabel.sum (AC.Relabel.id _) eSumA)).restrict
           (AC.Relabel.sum mB (AC.Relabel.id _))))
-      (AC.attach ((post.bob n m k ℓ t).parL ((KEY.A ℓ).sum (EPost n m k ℓ t)).iface)
+      (AC.attach ((post.bob n m k ℓ t).parL ((KeyA ℓ).sum (EPost n m k ℓ t)).iface)
         (Z1swap.restrict (AC.Relabel.sum (AC.Relabel.id _) eSumA))) :=
     (AC.restrictIdIso (AC.Relabel.sum idB (AC.Relabel.id _))
       (fun j => by rcases j with b | a <;> rfl) _).symm.trans
       (convOn_parL_iso (post.bob.hsys n m k ℓ t) mB idB _).symm
   let h2 := h2a.comp h2b.toHom
   let hpass2 := AC.parLPassIso (post.bob n m k ℓ t) eSumA Z1swap
-  let hpar2 := AC.parRParLIso (post.bob n m k ℓ t) (KEY.A ℓ).iface (EPostIface n m k ℓ t) Z1
-  let mEnd : AC.Relabel ((KEY.B ℓ).iface ⊕ᵢ ((KEY.A ℓ).sum (EPost n m k ℓ t)).iface)
+  let hpar2 := AC.parRParLIso (post.bob n m k ℓ t) (KeyA ℓ).iface (EPostIface n m k ℓ t) Z1
+  let mEnd : AC.Relabel ((KeyB ℓ).iface ⊕ᵢ ((KeyA ℓ).sum (EPost n m k ℓ t)).iface)
       (PostIface n m k ℓ t) :=
     { f := fun | .inl (.inl a) => .inr (.inl a) | .inl (.inr b) => .inl b | .inr e => .inr (.inr ((ePostRel n m k ℓ t).f e)),
       hIn := fun j => by rcases j with (a | b) | (e | e | e | e) <;> rfl,
       hOut := fun j => by rcases j with (a | b) | (e | e | e | e) <;> rfl }
   let hmid : AC.Resource.Hom
       ((realSys n m k ℓ t).res.restrict (postRel n m k ℓ t))
-      ((AC.attach ((AC.Converter.parR (KEY.A ℓ).iface (post.bob n m k ℓ t)).parL (EPostIface n m k ℓ t)) Z1).restrict
+      ((AC.attach ((AC.Converter.parR (KeyA ℓ).iface (post.bob n m k ℓ t)).parL (EPostIface n m k ℓ t)) Z1).restrict
         (AC.Relabel.sum ρout (AC.Relabel.id (EPostIface n m k ℓ t)))) :=
     ((((HSystem.relabelIso R3 (postOut n m k ℓ t)).restrict _).trans
       (AC.restrictRestrictIso _ _ _)).trans
-      ((AC.restrictCongrIso _ ((QIface.sumRelabel (KEY.B ℓ) ((KEY.A ℓ).sum (EPost n m k ℓ t))).comp mEnd)
+      ((AC.restrictCongrIso _ ((QIface.sumRelabel (KeyB ℓ) ((KeyA ℓ).sum (EPost n m k ℓ t))).comp mEnd)
           (fun j => by rcases j with (a | b) | (e | e | e | e) <;> rfl) _).trans
         (AC.restrictRestrictIso _ _ _).symm)).toHom.comp
     (((h2.comp hpass2.toHom).restrict mEnd).comp
       (((AC.restrictRestrictIso _ _ _).trans
         ((AC.restrictCongrIso _
-            ((AC.Relabel.midSwapInv (KEY.A ℓ).iface (KEY.B ℓ).iface (EPostIface n m k ℓ t)).comp
+            ((AC.Relabel.midSwapInv (KeyA ℓ).iface (KeyB ℓ).iface (EPostIface n m k ℓ t)).comp
               (AC.Relabel.sum ρout (AC.Relabel.id (EPostIface n m k ℓ t))))
             (fun j => by rcases j with (a | b) | (e | e | e | e) <;> rfl) _).trans
           ((AC.restrictRestrictIso _ _ _).symm))).trans
         (hpar2.symm.restrict _)).toHom)
   let hcomp1 := AC.compParLIso (AC.Converter.relay ρin)
     ((((post.alice n m k ℓ t).parL (BAssumpIface n m k ℓ t)).comp
-      (AC.Converter.parR (KEY.A ℓ).iface (post.bob n m k ℓ t))).comp (AC.Converter.relay ρout))
+      (AC.Converter.parR (KeyA ℓ).iface (post.bob n m k ℓ t))).comp (AC.Converter.relay ρout))
     (EPostIface n m k ℓ t) (assumpRes n m k ℓ t).toRes
   let hrel1 := AC.relayParLIso ρin (EPostIface n m k ℓ t) (assumpRes n m k ℓ t).toRes
   let hcomp2 := AC.compParLIso
     (((post.alice n m k ℓ t).parL (BAssumpIface n m k ℓ t)).comp
-      (AC.Converter.parR (KEY.A ℓ).iface (post.bob n m k ℓ t)))
+      (AC.Converter.parR (KeyA ℓ).iface (post.bob n m k ℓ t)))
     (AC.Converter.relay ρout) (EPostIface n m k ℓ t) Z0
   let hcomp3 := AC.compParLIso ((post.alice n m k ℓ t).parL (BAssumpIface n m k ℓ t))
-    (AC.Converter.parR (KEY.A ℓ).iface (post.bob n m k ℓ t)) (EPostIface n m k ℓ t) Z0
+    (AC.Converter.parR (KeyA ℓ).iface (post.bob n m k ℓ t)) (EPostIface n m k ℓ t) Z0
   let hrel2 := AC.relayParLIso ρout (EPostIface n m k ℓ t)
-    (AC.attach ((AC.Converter.parR (KEY.A ℓ).iface (post.bob n m k ℓ t)).parL (EPostIface n m k ℓ t)) Z1)
+    (AC.attach ((AC.Converter.parR (KeyA ℓ).iface (post.bob n m k ℓ t)).parL (EPostIface n m k ℓ t)) Z1)
   exact hmid.comp (hrel2.symm.toHom.comp ((AC.Resource.Iso.under _ hcomp3.symm).toHom.comp
     (hcomp2.symm.toHom.comp ((AC.Resource.Iso.under _ hrel1.symm).toHom.comp hcomp1.symm.toHom))))
 
@@ -839,10 +750,10 @@ def realFusedHom :
 def mapRealState (s : RunState n m k ℓ t) : (realSys n m k ℓ t).S :=
   ( ⟨s.θ', s.y, s.measured, s.judged⟩,
     ⟨s.x, s.θ, s.π, s.pa, s.au, s.aliceSent, s.answered⟩,
-    ( ( ⟨if s.judged then some (bobFinish (ℓ := ℓ) s.y s.θ' (aliceMsg s.x s.θ s.π s.pa s.au s.θ')).1 else none,
-          s.vbDelivered⟩,
-        ⟨if s.measured then some s.θ' else none, s.baDelivered⟩ ),
-      ⟨if s.answered then some (aliceMsg s.x s.θ s.π s.pa s.au s.θ') else none, s.abDelivered⟩ ),
+    ( ( (if s.judged then some (bobFinish (ℓ := ℓ) s.y s.θ' (aliceMsg s.x s.θ s.π s.pa s.au s.θ')).1 else none,
+          s.vbDelivered),
+        (if s.measured then some s.θ' else none, s.baDelivered) ),
+      (if s.answered then some (aliceMsg s.x s.θ s.π s.pa s.au s.θ') else none, s.abDelivered) ),
     ⟨if s.aliceSent then some (s.x, s.θ) else none, s.taken, s.ready, s.measured⟩ )
 
 /-- Pure quantum map from `Qubits n` to `realSys.Q` (`𝟙 ⊗ (𝟙 ⊗ (((𝟙 ⊗ 𝟙) ⊗ 𝟙) ⊗ Qubits n))`). -/
@@ -862,14 +773,13 @@ def mapRealH (s : RunState n m k ℓ t) :
 local macro "post_dsimp" : tactic =>
   `(tactic| dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, mapRealQ,
       HSystem.besideL, HSystem.besideR, HSystem.relabel, HSystem.par,
-      QMEAS.hsys, AUTH.hsys, AUTHR.hsys, post.alice.hsys, post.bob.hsys,
+      QMEAS.hsys, auth1Hsys, auth1BAHsys, post.alice.hsys, post.bob.hsys,
       postOut, postMidSwap, postAssocIn, qMid,
-      QMEAS.QState, AUTH.QState, AUTHR.QState, KEY.QState,
-      post.alice.QState, post.bob.QState, post_secure.sim.QState,
-      QMEAS.O, AUTH.O, AUTHR.O, KEY.O,
-      QIface.qInObj, QIface.qOutObj, QIface.sum, QIface.ofCIface, qObj,
-      KEY.H, KEY.A, KEY.B, KEY.E, QMEAS.H, QMEAS.A, QMEAS.B, QMEAS.E,
-      AUTH.H, AUTH.A, AUTH.B, AUTH.E, AUTHR.H, AUTHR.A, AUTHR.B, AUTHR.E,
+      QMEAS.QState, post.alice.QState, post.bob.QState, post_secure.sim.QState,
+      QMEAS.O, QIface.qInObj, QIface.qOutObj, QIface.sum, QIface.ofCIface, qObj,
+      KeyH, KeyA, KeyB, KeyE, KEY_ABORT.H, KEY_ABORT.A, KEY_ABORT.B, KEY_ABORT.E,
+      QMEAS.H, QMEAS.A, QMEAS.B, QMEAS.E,
+      AUTH1.H, AUTH1.A, AUTH1.B, AUTH1.E, AUTH1_BA.H, AUTH1_BA.A, AUTH1_BA.B, AUTH1_BA.E,
       EPost, HAssump, AAssump, BAssump, PostI, cod,
       RunState.msg, RunState.finish, RunState.pass])
 
@@ -935,8 +845,8 @@ private theorem realSim_init :
   conv_rhs =>
     arg 1
     dsimp only [realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel, HSystem.par,
-      post.bob.hsys, post.alice.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys]
-    rw [post.bob.init, post.alice.init, QMEAS.init, AUTH.init, AUTHR.init, AUTHR.init]
+      post.bob.hsys, post.alice.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys]
+    rw [post.bob.init, post.alice.init, QMEAS.init]
   simp only [HProg.bind, HProg.whiskerR, HProg.whiskerL,
     HProg.eval_map, HProg.eval_pure, eval_draw_eq, mapRealH, mapRealState, mapRealQ,
     Bool.false_eq_true, ↓reduceIte]
@@ -986,7 +896,7 @@ private theorem realSim_port_A_Start (q : (PostI n m k ℓ t).Q (.inl (.inl .Sta
   set sn := normRun s
   rcases sn with ⟨x, θ, π, pa, au, θ', y, kIdeal, aS, tk, rd, ms, baD, an, abD, jd, vbD⟩
   dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
     postOut, postMidSwap, postAssocIn, qMid, mapRealState]
   rw [post.alice.handle_A_Start.eq_def]
   cases aS
@@ -1023,7 +933,7 @@ private theorem realSim_port_A_Get_anF (q : (PostI n m k ℓ t).Q (.inl (.inl .G
   dsimp only at hanF hba hab hjd hvb
   subst hanF
   dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
     postOut, postMidSwap, postAssocIn, qMid, mapRealState]
   rw [post.alice.handle_A_Get.eq_def]
   cases aS
@@ -1033,27 +943,16 @@ private theorem realSim_port_A_Get_anF (q : (PostI n m k ℓ t).Q (.inl (.inl .G
     post_qroute_u
   · cases baD
     · simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
-        HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_bind,
-        HProg.eval_pure]
-      rw [AUTHR.handle_A_Receive.eq_def]
-      simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.whiskerL,
-        HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_pure, mapRealH, mapRealState, mapRealQ]
+        HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map,
+        HProg.eval_pure, mapRealH, mapRealState, mapRealQ]
       post_qroute_u
     · have hmsT : ms = true := hba rfl
       subst hmsT
-      simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte, HProg.interp,
-        HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_A_Receive.eq_def]
       cases vbD
-      · simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte,
-          HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map]
-        rw [AUTH.handle_A_Send.eq_def]
-        simp only [Option.isNone_none, ↓reduceIte, HProg.whiskerL, HProg.whiskerR,
-          HProg.bind, HProg.eval_map]
-        rw [AUTHR.handle_A_Receive.eq_def]
-        simp only [Bool.not_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-          RunState.aKey, HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map,
-          HProg.eval_pure, mapRealH, mapRealState, mapRealQ]
+      · simp only [Bool.not_true, Bool.not_false, Bool.true_and, Bool.false_and, Bool.false_eq_true,
+          Option.none_or, ↓reduceIte, RunState.aKey, HProg.interp, HProg.whiskerL, HProg.whiskerR,
+          HProg.bind, HProg.eval_map, HProg.eval_pure,
+          mapRealH, mapRealState, mapRealQ]
         post_qroute_u
       · exact False.elim (Bool.noConfusion (hab (hjd (hvb rfl)).2))
 
@@ -1081,16 +980,10 @@ private theorem realSim_port_A_Get_anT_vbF (q : (PostI n m k ℓ t).Q (.inl (.in
   have hmsT : ms = true := hba rfl
   subst hmsT
   dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
     postOut, postMidSwap, postAssocIn, qMid, mapRealState]
   rw [post.alice.handle_A_Get.eq_def]
-  simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte, HProg.interp,
-    HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-  rw [AUTHR.handle_A_Receive.eq_def]
-  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, HProg.interp,
-    HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map]
-  rw [AUTHR.handle_A_Receive.eq_def]
-  simp only [Bool.not_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+  simp only [Bool.not_true, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
     RunState.aKey, HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map,
     HProg.eval_pure, mapRealH, mapRealState, mapRealQ]
   post_qroute_u
@@ -1125,19 +1018,13 @@ private theorem realSim_port_A_Get_anT_vbT_false (q : (PostI n m k ℓ t).Q (.in
   have hjdT : jd = true := hvb rfl
   subst hjdT
   dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
     postOut, postMidSwap, postAssocIn, qMid, mapRealState]
   rw [post.alice.handle_A_Get.eq_def]
-  simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte, HProg.interp,
-    HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-  rw [AUTHR.handle_A_Receive.eq_def]
-  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, HProg.interp,
-    HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map]
-  rw [AUTHR.handle_A_Receive.eq_def]
   simp only [hb, Bool.not_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
     RunState.aKey, RunState.pass, RunState.finish, RunState.msg,
-    HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_pure,
-    mapRealH, mapRealState, mapRealQ]
+    HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map,
+    HProg.eval_pure, mapRealH, mapRealState, mapRealQ]
   post_qroute_u
 
 private theorem realSim_port_A_Get_anT_vbT_true (q : (PostI n m k ℓ t).Q (.inl (.inl .Get)))
@@ -1170,19 +1057,13 @@ private theorem realSim_port_A_Get_anT_vbT_true (q : (PostI n m k ℓ t).Q (.inl
   have hjdT : jd = true := hvb rfl
   subst hjdT
   dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
     postOut, postMidSwap, postAssocIn, qMid, mapRealState]
   rw [post.alice.handle_A_Get.eq_def]
-  simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte, HProg.interp,
-    HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-  rw [AUTHR.handle_A_Receive.eq_def]
-  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, HProg.interp,
-    HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map]
-  rw [AUTHR.handle_A_Receive.eq_def]
   simp only [hb, Bool.not_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
     RunState.aKey, RunState.pass, RunState.finish, RunState.msg,
-    HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_pure,
-    mapRealH, mapRealState, mapRealQ]
+    HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map,
+    HProg.eval_pure, mapRealH, mapRealState, mapRealQ]
   post_qroute_u
 
 private theorem realSim_port_B_Start (q : (PostI n m k ℓ t).Q (.inl (.inr .Start)))
@@ -1201,7 +1082,7 @@ private theorem realSim_port_B_Start (q : (PostI n m k ℓ t).Q (.inl (.inr .Sta
   rcases sn with ⟨x, θ, π, pa, au, θ', y, kIdeal, aS, tk, rd, ms, baD, an, abD, jd, vbD⟩
   dsimp only at hjd
   dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
     postOut, postMidSwap, postAssocIn, qMid, mapRealState]
   rw [post.bob.handle_B_Start.eq_def]
   cases ms
@@ -1225,9 +1106,8 @@ private theorem realSim_port_B_Start (q : (PostI n m k ℓ t).Q (.inl (.inr .Sta
       rw [QMEAS.handle_B_Measure.eq_def]
       simp only [Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
         HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map,
-        HProg.eval_bind, HProg.eval_pure, HProg.eval_meas, ← Category.assoc,
+        HProg.eval_pure, HProg.eval_meas, ← Category.assoc,
         AC.Register.comp_case]
-      post_dsimp
       let _ := (realSys n m k ℓ t).canS
       refine case_eq_of_factor
         (p := (λ_ (𝟙_ QSys)).inv ≫ (𝟙_ QSys ◁ (λ_ (𝟙_ QSys)).inv) ≫
@@ -1237,10 +1117,7 @@ private theorem realSim_port_B_Start (q : (PostI n m k ℓ t).Q (.inl (.inr .Sta
         ?_ ?_
       · post_qroute_u
       · intro y'
-        rw [AUTHR.handle_B_Send.eq_def]
-        simp only [Option.isNone_none, Bool.false_eq_true, ↓reduceIte, HProg.whiskerL,
-          HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_pure,
-          mapRealH, mapRealState, mapRealQ]
+        simp only [Option.none_or, Bool.false_eq_true, ↓reduceIte, mapRealH, mapRealState, mapRealQ]
         post_qroute_u
   · simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, HProg.interp,
       HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_pure,
@@ -1263,7 +1140,7 @@ private theorem realSim_port_B_Get (q : (PostI n m k ℓ t).Q (.inl (.inr .Get))
   rcases sn with ⟨x, θ, π, pa, au, θ', y, kIdeal, aS, tk, rd, ms, baD, an, abD, jd, vbD⟩
   dsimp only at hab
   dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+    HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
     postOut, postMidSwap, postAssocIn, qMid, mapRealState]
   rw [post.bob.handle_B_Get.eq_def]
   cases ms
@@ -1274,28 +1151,20 @@ private theorem realSim_port_B_Get (q : (PostI n m k ℓ t).Q (.inl (.inr .Get))
   · cases abD
     · simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
         HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map,
-        HProg.eval_bind, HProg.eval_pure]
-      rw [AUTH.handle_B_Receive.eq_def]
-      simp only [Bool.not_false, ↓reduceIte, HProg.interp, HProg.whiskerL,
-        HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_pure, mapRealH, mapRealState, mapRealQ]
+        HProg.eval_pure, mapRealH, mapRealState, mapRealQ]
       post_qroute_u
     · have hanT : an = true := hab rfl
       subst hanT
-      simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte, HProg.interp,
-        HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTH.handle_B_Receive.eq_def]
       cases jd
-      · simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte,
-          HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_bind,
-          HProg.eval_pure]
-        rw [AUTHR.handle_B_Send.eq_def]
-        simp only [Option.isNone_none, ↓reduceIte, RunState.bKey, RunState.finish,
-          RunState.msg, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map,
+      · simp only [Bool.not_true, Bool.not_false, Bool.true_and, Bool.false_eq_true,
+          Option.none_or, ↓reduceIte, RunState.bKey, RunState.finish, RunState.msg,
+          HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map,
           HProg.eval_pure, mapRealH, mapRealState, mapRealQ]
         post_qroute_u
-      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, RunState.bKey,
-          RunState.finish, RunState.msg, HProg.interp, HProg.whiskerL, HProg.whiskerR,
-          HProg.bind, HProg.eval_map, HProg.eval_pure, mapRealH, mapRealState, mapRealQ]
+      · simp only [Bool.not_true, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
+          RunState.bKey, RunState.finish, RunState.msg,
+          HProg.interp, HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map,
+          HProg.eval_pure, mapRealH, mapRealState, mapRealQ]
         post_qroute_u
 
 private theorem realSim_port_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t).Q (.inr (.inl e)))
@@ -1312,7 +1181,7 @@ private theorem realSim_port_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t).
   rcases sn with ⟨x, θ, π, pa, au, θ', y, kIdeal, aS, tk, rd, ms, baD, an, abD, jd, vbD⟩
   cases e
   · dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys,
       postOut, postMidSwap, postAssocIn, qMid, mapRealState]
     rw [QMEAS.handle_E_Take.eq_def]
     cases aS <;> cases tk
@@ -1322,7 +1191,7 @@ private theorem realSim_port_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t).
         mapRealH, mapRealState, mapRealQ]
       post_qroute_u
   · dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys,
       postOut, postMidSwap, postAssocIn, qMid, mapRealState]
     rw [QMEAS.handle_E_Put.eq_def]
     cases rd
@@ -1332,7 +1201,7 @@ private theorem realSim_port_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t).
         mapRealH, mapRealState, mapRealQ]
       post_qroute_q
   · dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys,
       postOut, postMidSwap, postAssocIn, qMid, mapRealState]
     rw [QMEAS.handle_E_Pass.eq_def]
     cases aS <;> cases tk <;> cases rd
@@ -1342,7 +1211,7 @@ private theorem realSim_port_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t).
         mapRealH, mapRealState, mapRealQ]
       post_qroute_u
 
-private theorem realSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
+private theorem realSim_port_ab (e : (AUTH1.E (C := QSys) (AliceMsg n m k ℓ t)).Port)
     (q : (PostI n m k ℓ t).Q (.inr (.inr (.inl e)))) (s : RunState n m k ℓ t) :
     letI := (PostI n m k ℓ t).canQ (.inr (.inr (.inl e)))
     letI := (PostI n m k ℓ t).canA (.inr (.inr (.inl e)))
@@ -1356,23 +1225,21 @@ private theorem realSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
   rcases sn with ⟨x, θ, π, pa, au, θ', y, kIdeal, aS, tk, rd, ms, baD, an, abD, jd, vbD⟩
   cases e
   · dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
       postOut, postMidSwap, postAssocIn, qMid, mapRealState]
-    rw [AUTH.handle_E_Read.eq_def]
     cases an <;>
       (simp only [Bool.false_eq_true, ↓reduceIte, HProg.whiskerL, HProg.whiskerR, HProg.bind,
         HProg.eval_map, HProg.eval_pure, mapRealH, mapRealState, mapRealQ]; post_qroute_u)
   · dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
       postOut, postMidSwap, postAssocIn, qMid, mapRealState]
-    rw [AUTH.handle_E_Deliver.eq_def]
     cases an <;> cases abD <;>
       (simp only [Bool.false_eq_true, Bool.or_false, Bool.or_true,
         Option.isSome_none, Option.isSome_some, ↓reduceIte,
         HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_pure,
         mapRealH, mapRealState, mapRealQ]; post_qroute_u)
 
-private theorem realSim_port_ba (e : (AUTHR.E (BobMsg n)).Port)
+private theorem realSim_port_ba (e : (AUTH1_BA.E (C := QSys) (BobMsg n)).Port)
     (q : (PostI n m k ℓ t).Q (.inr (.inr (.inr (.inl e))))) (s : RunState n m k ℓ t) :
     letI := (PostI n m k ℓ t).canQ (.inr (.inr (.inr (.inl e))))
     letI := (PostI n m k ℓ t).canA (.inr (.inr (.inr (.inl e))))
@@ -1386,23 +1253,21 @@ private theorem realSim_port_ba (e : (AUTHR.E (BobMsg n)).Port)
   rcases sn with ⟨x, θ, π, pa, au, θ', y, kIdeal, aS, tk, rd, ms, baD, an, abD, jd, vbD⟩
   cases e
   · dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
       postOut, postMidSwap, postAssocIn, qMid, mapRealState]
-    rw [AUTHR.handle_E_Read.eq_def]
     cases ms <;>
       (simp only [Bool.false_eq_true, ↓reduceIte, HProg.whiskerL, HProg.whiskerR, HProg.bind,
         HProg.eval_map, HProg.eval_pure, mapRealH, mapRealState, mapRealQ]; post_qroute_u)
   · dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
       postOut, postMidSwap, postAssocIn, qMid, mapRealState]
-    rw [AUTHR.handle_E_Deliver.eq_def]
     cases ms <;> cases baD <;>
       (simp only [Bool.false_eq_true, Bool.or_false, Bool.or_true,
         Option.isSome_none, Option.isSome_some, ↓reduceIte,
         HProg.whiskerL, HProg.whiskerR, HProg.bind, HProg.eval_map, HProg.eval_pure,
         mapRealH, mapRealState, mapRealQ]; post_qroute_u)
 
-private theorem realSim_port_vb (e : (AUTHR.E Bool).Port)
+private theorem realSim_port_vb (e : (AUTH1_BA.E (C := QSys) Bool).Port)
     (q : (PostI n m k ℓ t).Q (.inr (.inr (.inr (.inr e))))) (s : RunState n m k ℓ t) :
     letI := (PostI n m k ℓ t).canQ (.inr (.inr (.inr (.inr e))))
     letI := (PostI n m k ℓ t).canA (.inr (.inr (.inr (.inr e))))
@@ -1416,16 +1281,14 @@ private theorem realSim_port_vb (e : (AUTHR.E Bool).Port)
   rcases sn with ⟨x, θ, π, pa, au, θ', y, kIdeal, aS, tk, rd, ms, baD, an, abD, jd, vbD⟩
   cases e
   · dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
       postOut, postMidSwap, postAssocIn, qMid, mapRealState]
-    rw [AUTHR.handle_E_Read.eq_def]
     cases jd <;>
       (simp only [Bool.false_eq_true, ↓reduceIte, HProg.whiskerL, HProg.whiskerR, HProg.bind,
         HProg.eval_map, HProg.eval_pure, mapRealH, mapRealState, mapRealQ]; post_qroute_u)
   · dsimp only [RUN, runHandle, realSys, assumpSys, abBaVbSys, baVbSys, HSystem.besideL, HSystem.relabel,
-      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys,
+      HSystem.par, post.alice.hsys, post.bob.hsys, QMEAS.hsys, auth1Hsys, auth1BAHsys,
       postOut, postMidSwap, postAssocIn, qMid, mapRealState]
-    rw [AUTHR.handle_E_Deliver.eq_def]
     cases jd <;> cases vbD <;>
       (simp only [Bool.false_eq_true, Bool.or_false, Bool.or_true,
         Option.isSome_none, Option.isSome_some, ↓reduceIte,

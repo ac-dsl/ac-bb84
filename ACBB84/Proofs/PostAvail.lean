@@ -20,9 +20,10 @@ quantum distinguisher:
 -/
 import ACBB84.Proofs.PostRun
 import ACBB84.Proofs.PostCorrect
+import ACBB84.Proofs.KeyHsys
 
-open AcSpec ACLang ACQuantum ACQuantum.BB84 ACQuantum.QSys ACBB84.Proofs ACBB84.PostRun
-  ACBB84.PostCorrect
+open AcSpec ACLang ACStd ACQKD ACQuantum ACQuantum.BB84 ACQuantum.QSys ACQuantum.Route
+open ACBB84.Proofs ACBB84.PostRun ACBB84.PostCorrect ACBB84.KeyHsys
 open CategoryTheory MonoidalCategory Matrix Kronecker MatrixMap
 open scoped ComplexOrder
 
@@ -33,85 +34,7 @@ noncomputable section
 local instance instDecEqBits (n : ℕ) : DecidableEq (Bits n) :=
   fun a b => Fintype.decidablePiFintype a b
 
-/-! ## `Unit`-register collapse and honest BB84 measurement -/
-
-/-- `AC.reg QSys Unit` is isomorphic to `𝟙_ QSys` via discard and `point ()`. -/
-def regUnitIso : AC.reg QSys Unit ≅ 𝟙_ QSys where
-  hom := AC.Affine.discard (AC.reg QSys Unit)
-  inv := AC.Register.point (C := QSys) ()
-  hom_inv_id := by
-    apply QSys.hom_ext
-    change mm _ = mm _
-    refine mm_ext fun i j => ?_
-    cases i; cases j
-    rw [mm_id, mm_comp, LinearMap.comp_apply]
-    ext ⟨⟩ ⟨⟩
-    have htp := (AC.Affine.discard (AC.reg QSys Unit) : CPTPMap (AC.reg QSys Unit) (𝟙_ QSys) ℂ).TP
-      (Matrix.single () () (1 : ℂ))
-    have htr1 : (mm (AC.Affine.discard (AC.reg QSys Unit)) (Matrix.single () () (1 : ℂ)))
-        PUnit.unit PUnit.unit = 1 := by
-      have h1 : (mm (AC.Affine.discard (AC.reg QSys Unit)) (Matrix.single () () (1 : ℂ))).trace =
-          mm (AC.Affine.discard (AC.reg QSys Unit)) (Matrix.single () () (1 : ℂ)) PUnit.unit PUnit.unit := by
-        simp [Matrix.trace, Matrix.diag]; rfl
-      rw [← h1, htp, Matrix.trace_single_eq_same]
-    have hmat : mm (AC.Affine.discard (AC.reg QSys Unit)) (Matrix.single () () (1 : ℂ)) =
-        Matrix.single PUnit.unit PUnit.unit (1 : ℂ) := by
-      ext ⟨⟩ ⟨⟩; simpa [Matrix.single_apply] using htr1
-    rw [hmat]
-    erw [@QSys.prepare_map Unit (AC.reg QSys Unit).fintype (AC.reg QSys Unit).decEq ()
-      (Matrix.single PUnit.unit PUnit.unit (1 : ℂ))]
-    simp [MatrixMap.id]
-  inv_hom_id := (AC.Affine.discard_unique _).trans (AC.Affine.discard_unique _).symm
-
-/-- `AC.Register.case` on `Unit` collapses to its unique branch `()`. -/
-theorem case_unit {A L R D : QSys}
-    (f : A ⟶ L ⊗ (AC.reg QSys Unit ⊗ R)) (k : Unit → (L ⊗ R ⟶ D)) :
-    AC.Register.case f k = f ≫ (L ◁ ((regUnitIso.hom ▷ R) ≫ (λ_ R).hom)) ≫ k () := by
-  apply QSys.hom_ext
-  change mm _ = mm _
-  rw [register_case]
-  refine LinearMap.ext fun M => ?_
-  simp only [mm_case, caseMap, LinearMap.comp_apply, mm_comp, Fintype.sum_unique]
-  congr 1
-  have hsel : select (L := L) (R := R) () =
-      mm (L ◁ ((regUnitIso.hom ▷ R) ≫ (λ_ R).hom)) := by
-    refine mm_ext fun ⟨l₁, ⟨⟩, r₁⟩ ⟨l₂, ⟨⟩, r₂⟩ => ?_
-    have h1 : Matrix.single (l₁, ((), r₁)) (l₂, ((), r₂)) (1 : ℂ) =
-        (Matrix.single l₁ l₂ (1 : ℂ) : Matrix L L ℂ) ⊗ₖ
-          ((Matrix.single () () (1 : ℂ) : Matrix (AC.reg QSys Unit) (AC.reg QSys Unit) ℂ) ⊗ₖ
-           (Matrix.single r₁ r₂ (1 : ℂ) : Matrix R R ℂ)) := by
-      ext ⟨a, ⟨⟩, b⟩ ⟨a', ⟨⟩, b'⟩
-      by_cases h1 : l₁ = a <;> by_cases h2 : l₂ = a' <;> by_cases h3 : r₁ = b <;> by_cases h4 : r₂ = b' <;>
-        simp [Matrix.kroneckerMap_apply, h1, h2, h3, h4]
-    rw [h1, mm_whiskerLeft, mm_comp, MatrixMap.kron_map_of_kron_state, LinearMap.comp_apply,
-      mm_whiskerRight, MatrixMap.kron_map_of_kron_state]
-    have hdisc : mm regUnitIso.hom (Matrix.single () () (1 : ℂ)) =
-        Matrix.single PUnit.unit PUnit.unit (1 : ℂ) := by
-      ext ⟨⟩ ⟨⟩
-      have htp := (regUnitIso.hom : CPTPMap (AC.reg QSys Unit) (𝟙_ QSys) ℂ).TP
-        (Matrix.single () () (1 : ℂ))
-      have htr : (mm regUnitIso.hom (Matrix.single () () (1 : ℂ))).trace =
-          mm regUnitIso.hom (Matrix.single () () (1 : ℂ)) PUnit.unit PUnit.unit := by
-        simp [Matrix.trace, Matrix.diag]; rfl
-      rw [← htr, htp, Matrix.trace_single_eq_same]; rfl
-    rw [hdisc]
-    ext ⟨a, b⟩ ⟨a', b'⟩
-    simp [select, mm_leftUnitor_hom, MatrixMap.submatrix, MatrixMap.id, Matrix.kroneckerMap_apply,
-      Matrix.single_apply]
-  exact congrArg (fun g => g (mm f M)) hsel
-
-/-- `writeP () Q : Q ⟶ reg Unit ⊗ Q` is an isomorphism (with inverse `(regUnitIso.hom ▷ Q) ≫ (λ_ Q).hom`). -/
-def writePUnitIso (Q : QSys) : Q ≅ AC.reg QSys Unit ⊗ Q where
-  hom := writeP (C := QSys) () Q
-  inv := (regUnitIso.hom ▷ Q) ≫ (λ_ Q).hom
-  hom_inv_id := by
-    simp only [writeP, Category.assoc, ← comp_whiskerRight_assoc]
-    change (λ_ Q).inv ≫ ((regUnitIso.inv ≫ regUnitIso.hom) ▷ Q) ≫ (λ_ Q).hom = 𝟙 Q
-    rw [regUnitIso.inv_hom_id, id_whiskerRight, Category.id_comp, Iso.inv_hom_id]
-  inv_hom_id := by
-    simp only [writeP, Category.assoc, Iso.hom_inv_id_assoc, ← comp_whiskerRight]
-    change (regUnitIso.hom ≫ regUnitIso.inv) ▷ Q = 𝟙 (AC.reg QSys Unit ⊗ Q)
-    rw [regUnitIso.hom_inv_id, id_whiskerRight]
+/-! ## Honest BB84 measurement -/
 
 /-- **Honest BB84 measurement in arbitrary bases**: preparing `x` in basis `θ` and measuring in basis
 `θ'` agrees with `x` at every position where `θ i = θ' i` and yields an independent uniform bit at
@@ -438,22 +361,8 @@ private theorem run_unit_single_ask {I : QIface QSys}
   rw [hpost]
 
 /-- Relabelling for `forwardM n`: `.Flush ↦ .Pass`. -/
-def forwardMRel (n : ℕ) : AC.Relabel (QMEAS.E n).iface (forwardM.out n).iface where
+noncomputable def forwardMRel (n : ℕ) : AC.Relabel (QMEAS.E n).iface (forwardM.out n).iface where
   f | .Flush => .Pass
-  hIn | .Flush => rfl
-  hOut | .Flush => rfl
-
-/-- Relabelling for `deliver M`: `.Flush ↦ .Deliver`. -/
-def deliverRel (M : Type) [CanHold QSys M] :
-    AC.Relabel (AUTH.E M).iface (deliver.out M).iface where
-  f | .Flush => .Deliver
-  hIn | .Flush => rfl
-  hOut | .Flush => rfl
-
-/-- Relabelling for `deliverR M`: `.Flush ↦ .Deliver`. -/
-def deliverRRel (M : Type) [CanHold QSys M] :
-    AC.Relabel (AUTHR.E M).iface (deliverR.out M).iface where
-  f | .Flush => .Deliver
   hIn | .Flush => rfl
   hOut | .Flush => rfl
 
@@ -469,30 +378,6 @@ theorem forwardM_equiv_relay (n : ℕ) :
   rw [forwardM.handle_out_Flush_eq]
   exact (run_unit_single_ask (I := QMEAS.E n) .Pass rfl rfl rfl rfl _ _ _ _ R).symm
 
-theorem deliver_equiv_relay (M : Type) [CanHold QSys M] :
-    AC.Converter.relay (deliverRel M) ≈ deliver M := by
-  refine (AC.Converter.Hom.mk (α := AC.Converter.relay (deliverRel M)) (β := deliver M)
-    (h := (deliver.hsys M).initM) (init := Category.id_comp _) (answer := fun R j => ?_)).equiv
-  cases j
-  have hInit : (deliver.hsys M).initM = writeP (C := QSys) () (𝟙_ QSys) := by
-    simp only [HSystem.initM, deliver.hsys, deliver.init_eq, HProg.eval_pure]
-  rw [hInit]
-  dsimp only [deliver, HSystem.conv, HSystem.answer, deliver.hsys, AC.Converter.relay, deliverRel]
-  rw [deliver.handle_out_Flush_eq]
-  exact (run_unit_single_ask (I := AUTH.E M) .Deliver rfl rfl rfl rfl _ _ _ _ R).symm
-
-theorem deliverR_equiv_relay (M : Type) [CanHold QSys M] :
-    AC.Converter.relay (deliverRRel M) ≈ deliverR M := by
-  refine (AC.Converter.Hom.mk (α := AC.Converter.relay (deliverRRel M)) (β := deliverR M)
-    (h := (deliverR.hsys M).initM) (init := Category.id_comp _) (answer := fun R j => ?_)).equiv
-  cases j
-  have hInit : (deliverR.hsys M).initM = writeP (C := QSys) () (𝟙_ QSys) := by
-    simp only [HSystem.initM, deliverR.hsys, deliverR.init_eq, HProg.eval_pure]
-  rw [hInit]
-  dsimp only [deliverR, HSystem.conv, HSystem.answer, deliverR.hsys, AC.Converter.relay, deliverRRel]
-  rw [deliverR.handle_out_Flush_eq]
-  exact (run_unit_single_ask (I := AUTHR.E M) .Deliver rfl rfl rfl rfl _ _ _ _ R).symm
-
 end BlockerRelays
 
 /-! ## Step 2: `AvailReal` and `AvailMid` flat systems -/
@@ -500,16 +385,6 @@ end BlockerRelays
 section Systems
 
 variable (n m k ℓ t : ℕ)
-
-/-- Benign 5-port interface `(KEY.H ℓ).sum (QIface.ofCIface (release.out ℓ))`. -/
-abbrev AvailI (ℓ : ℕ) : QIface QSys := (KEY.H ℓ).sum (QIface.ofCIface (release.out ℓ))
-
-/-- Target availability core interface `(KEY.H ℓ).iface ⊕ᵢ (release.out ℓ).iface`. -/
-abbrev AvailIface (ℓ : ℕ) : AC.Interface QSys := (KEY.H ℓ).iface ⊕ᵢ (release.out ℓ).iface
-
-/-- Relabelling from `(AvailI ℓ).iface` to `AvailIface ℓ`. -/
-abbrev availRel (ℓ : ℕ) : AC.Relabel (AvailI ℓ).iface (AvailIface ℓ) :=
-  QIface.sumRelabel (KEY.H ℓ) (QIface.ofCIface (release.out ℓ))
 
 /-- Real benign system: `RUN .real` with Eve's ports replaced by a single `Flush` calling
 `qm.Pass`, `ab.Deliver`, `ba.Deliver`, `vb.Deliver` in sequence. -/
@@ -523,7 +398,7 @@ def availRealHandle (n m k ℓ t : ℕ) :
   | .inl (.inl .Get), q, s => runHandle .real n m k ℓ t (.inl (.inl .Get)) q s
   | .inl (.inr .Start), q, s => runHandle .real n m k ℓ t (.inl (.inr .Start)) q s
   | .inl (.inr .Get), q, s => runHandle .real n m k ℓ t (.inl (.inr .Get)) q s
-  | .inr release.out.Tag.Flush, _, s =>
+  | .inr releaseKey.out.Tag.Flush, _, s =>
       if s.aliceSent && !s.taken && !s.ready then
         .map (𝟙_ QSys ◁ (AC.Affine.discard (Qubits n) ≫ prepBB84 s.x s.θ)) <|
           .pure ((), { s with
@@ -614,7 +489,7 @@ def availMidHandle (honestOnly : Bool) (n m k ℓ : ℕ) :
         .pure (if ok then some s.key else none, { s with judged := true })
       else
         .pure (none, s)
-  | .inr release.out.Tag.Flush, _, s =>
+  | .inr releaseKey.out.Tag.Flush, _, s =>
       .pure ((), { s with
         arrived := s.arrived || s.aliceSent,
         baDone := s.baDone || s.bobMeasured,
@@ -640,17 +515,17 @@ section RealToAvailReal
 variable (n m k ℓ t : ℕ)
 
 /-- Combined real blocking converter `βR` in `post_secure.statement`. -/
-abbrev postBetaR : AC.Converter (EPostIface n m k ℓ t) (release.out ℓ).iface :=
-  ((forwardM n).par ((deliver (AliceMsg n m k ℓ t)).par
-    ((deliverR (BobMsg n)).par (deliverR Bool)))).comp (post_secure.zeta n m k ℓ t)
+abbrev postBetaR : AC.Converter (EPostIface n m k ℓ t) (releaseKey.out (C := QSys) (Bits ℓ)).iface :=
+  ((forwardM n).par ((deliver1 (C := QSys) (AliceMsg n m k ℓ t)).par
+    ((deliver1BA (C := QSys) (BobMsg n)).par (deliver1BA (C := QSys) Bool)))).comp (post_secure.zeta n m k ℓ t)
 
 /-- The 4-port relabelling from `EPostIface` to the adapter's inside interface, sending the 4
 `Flush` ports to `qm.Pass`, `ab.Deliver`, `ba.Deliver`, `vb.Deliver`. -/
 def allFlushRel : AC.Relabel (EPostIface n m k ℓ t)
-    ((forwardM.out n).iface ⊕ᵢ ((deliver.out (AliceMsg n m k ℓ t)).iface ⊕ᵢ
-      ((deliverR.out (BobMsg n)).iface ⊕ᵢ (deliverR.out Bool).iface))) :=
-  (forwardMRel n).sum ((deliverRel (AliceMsg n m k ℓ t)).sum
-    ((deliverRRel (BobMsg n)).sum (deliverRRel Bool)))
+    ((forwardM.out n).iface ⊕ᵢ ((deliver1.out (C := QSys) (AliceMsg n m k ℓ t)).iface ⊕ᵢ
+      ((deliver1BA.out (C := QSys) (BobMsg n)).iface ⊕ᵢ (deliver1BA.out (C := QSys) Bool).iface))) :=
+  (forwardMRel n).sum ((deliver1Rel (AliceMsg n m k ℓ t)).sum
+    ((deliver1BARel (BobMsg n)).sum (deliver1BARel Bool)))
 
 theorem postBetaR_equiv :
     postBetaR n m k ℓ t ≈
@@ -663,22 +538,22 @@ theorem postBetaR_equiv :
     exact AC.q_relay_congr fun j => by cases j <;> rfl
   have h1 : AC.Converter.relay (allFlushRel n m k ℓ t) ≈
       (AC.Converter.relay (forwardMRel n)).par
-        ((AC.Converter.relay (deliverRel (AliceMsg n m k ℓ t))).par
-          ((AC.Converter.relay (deliverRRel (BobMsg n))).par
-            (AC.Converter.relay (deliverRRel Bool)))) :=
+        ((AC.Converter.relay (deliver1Rel (AliceMsg n m k ℓ t))).par
+          ((AC.Converter.relay (deliver1BARel (BobMsg n))).par
+            (AC.Converter.relay (deliver1BARel Bool)))) :=
     (hpar_relay _ _).trans
       ((AC.Converter.Equiv.refl _).par
         ((hpar_relay _ _).trans
           ((AC.Converter.Equiv.refl _).par (hpar_relay _ _))))
   have hpar : (AC.Converter.relay (forwardMRel n)).par
-        ((AC.Converter.relay (deliverRel (AliceMsg n m k ℓ t))).par
-          ((AC.Converter.relay (deliverRRel (BobMsg n))).par
-            (AC.Converter.relay (deliverRRel Bool)))) ≈
-      (forwardM n).par ((deliver (AliceMsg n m k ℓ t)).par
-        ((deliverR (BobMsg n)).par (deliverR Bool))) :=
+        ((AC.Converter.relay (deliver1Rel (AliceMsg n m k ℓ t))).par
+          ((AC.Converter.relay (deliver1BARel (BobMsg n))).par
+            (AC.Converter.relay (deliver1BARel Bool)))) ≈
+      (forwardM n).par ((deliver1 (C := QSys) (AliceMsg n m k ℓ t)).par
+        ((deliver1BA (C := QSys) (BobMsg n)).par (deliver1BA (C := QSys) Bool))) :=
     (forwardM_equiv_relay n).par
-      ((deliver_equiv_relay (AliceMsg n m k ℓ t)).par
-        ((deliverR_equiv_relay (BobMsg n)).par (deliverR_equiv_relay Bool)))
+      ((deliver1_equiv_relay (AliceMsg n m k ℓ t)).par
+        ((deliver1BA_equiv_relay (BobMsg n)).par (deliver1BA_equiv_relay Bool)))
   exact (h1.trans hpar).symm.comp_left (post_secure.zeta n m k ℓ t)
 
 /-- Stepping `RUN .real` sequentially through `qm.Pass`, `ab.Deliver`, `ba.Deliver`, `vb.Deliver`
@@ -696,7 +571,7 @@ private theorem run_four_flushes_eq_availReal :
       R.step (.inr (.inr (.inr (.inr .Deliver)))) ≫ (regUnitIso.hom ▷ S) ≫ (λ_ S).hom
     ((regUnitIso.hom ▷ S) ≫ (λ_ S).hom ≫ passS ≫ abS ≫ baS ≫ vbS ≫
       (λ_ S).inv ≫ (AC.Register.point () ▷ S)) =
-      (AvailReal n m k ℓ t).stepM (.inr release.out.Tag.Flush) := by
+      (AvailReal n m k ℓ t).stepM (.inr releaseKey.out.Tag.Flush) := by
   intro R S passS abS baS vbS
   refine step_written_ext (C := QSys) (q := none) (Qubits n) _ _ _ ?_ ?_ ?_ ?_ fun q s => ?_
   · have hpin : pinQ (C := QSys) Unit none = 𝟙 (AC.reg QSys Unit) := by
@@ -947,12 +822,12 @@ private theorem run_eff_ask_unit' {I : CIface QSys} (R : AC.Resource I.iface)
   rw [run_eff_ask_unit R i hQ hA c k, ← hf]
   simp only [Category.assoc]
 
-/-- Exact simulation from `AvailReal` to `AC.attach (parR (KEY.H ℓ) ((relay allFlushRel).comp zeta)) ((RUN .real).res.restrict postRel)`. -/
+/-- Exact simulation from `AvailReal` to `AC.attach (parR (KeyH ℓ) ((relay allFlushRel).comp zeta)) ((RUN .real).res.restrict postRel)`. -/
 def availRealHom :
     AC.Resource.Hom
       ((AvailReal n m k ℓ t).res.restrict (availRel ℓ))
       (AC.attach
-        (AC.Converter.parR (KEY.H ℓ).iface
+        (AC.Converter.parR (KeyH ℓ).iface
           ((AC.Converter.relay (allFlushRel n m k ℓ t)).comp (post_secure.zeta n m k ℓ t)))
         ((RUN .real n m k ℓ t).res.restrict (postRel n m k ℓ t))) where
   h := (λ_ _).inv ≫
@@ -1019,7 +894,7 @@ def availRealHom :
           (AvailReal n m k ℓ t).stepM (.inr .Flush) := by
         dsimp only [AC.Resource.restrict, HSystem.res, availRel, QIface.sumRelabel, _root_.id]
         simp only [eqToHom_refl, id_whiskerRight, Category.id_comp, Category.comp_id]
-      have hparR : (AC.Converter.parR (KEY.H ℓ).iface
+      have hparR : (AC.Converter.parR (KeyH ℓ).iface
           ((AC.Converter.relay (allFlushRel n m k ℓ t)).comp (post_secure.zeta n m k ℓ t))).answer
           (.inr .Flush) =
           (((AC.Converter.relay (allFlushRel n m k ℓ t)).comp
@@ -1037,28 +912,28 @@ def availRealHom :
         (AC.Affine.discard_unique p.close).trans (AC.Affine.discard_unique _).symm
       rw [run_eff_ask_unit' _ _ rfl rfl _ _ ((RUN .real n m k ℓ t).stepM (.inr (.inl .Pass)))
             (by dsimp only [AC.Resource.restrictR, AC.Resource.restrict, HSystem.res, allFlushRel,
-                  forwardMRel, deliverRel, deliverRRel, postRel, ePostRel, sumFlatRel,
+                  forwardMRel, deliver1Rel, deliver1BARel, postRel, ePostRel, sumFlatRel,
                   QIface.sumRelabel, AC.Relabel.comp, AC.Relabel.sum, AC.Relabel.id, Sum.map,
                   Sum.elim, Function.comp, _root_.id]
                 repeat erw [eqToHom_refl]
                 simp only [id_whiskerRight, Category.id_comp, Category.comp_id]),
           run_eff_ask_unit' _ _ rfl rfl _ _ ((RUN .real n m k ℓ t).stepM (.inr (.inr (.inl .Deliver))))
             (by dsimp only [AC.Resource.restrictR, AC.Resource.restrict, HSystem.res, allFlushRel,
-                  forwardMRel, deliverRel, deliverRRel, postRel, ePostRel, sumFlatRel,
+                  forwardMRel, deliver1Rel, deliver1BARel, postRel, ePostRel, sumFlatRel,
                   QIface.sumRelabel, AC.Relabel.comp, AC.Relabel.sum, AC.Relabel.id, Sum.map,
                   Sum.elim, Function.comp, _root_.id]
                 repeat erw [eqToHom_refl]
                 simp only [id_whiskerRight, Category.id_comp, Category.comp_id]),
           run_eff_ask_unit' _ _ rfl rfl _ _ ((RUN .real n m k ℓ t).stepM (.inr (.inr (.inr (.inl .Deliver)))))
             (by dsimp only [AC.Resource.restrictR, AC.Resource.restrict, HSystem.res, allFlushRel,
-                  forwardMRel, deliverRel, deliverRRel, postRel, ePostRel, sumFlatRel,
+                  forwardMRel, deliver1Rel, deliver1BARel, postRel, ePostRel, sumFlatRel,
                   QIface.sumRelabel, AC.Relabel.comp, AC.Relabel.sum, AC.Relabel.id, Sum.map,
                   Sum.elim, Function.comp, _root_.id]
                 repeat erw [eqToHom_refl]
                 simp only [id_whiskerRight, Category.id_comp, Category.comp_id]),
           run_eff_ask_unit' _ _ rfl rfl _ _ ((RUN .real n m k ℓ t).stepM (.inr (.inr (.inr (.inr .Deliver)))))
             (by dsimp only [AC.Resource.restrictR, AC.Resource.restrict, HSystem.res, allFlushRel,
-                  forwardMRel, deliverRel, deliverRRel, postRel, ePostRel, sumFlatRel,
+                  forwardMRel, deliver1Rel, deliver1BARel, postRel, ePostRel, sumFlatRel,
                   QIface.sumRelabel, AC.Relabel.comp, AC.Relabel.sum, AC.Relabel.id, Sum.map,
                   Sum.elim, Function.comp, _root_.id]
                 repeat erw [eqToHom_refl]
@@ -1066,8 +941,8 @@ def availRealHom :
       rw [← hR]
       simp only [AC.Resource.Iso.restrict, AC.attachRelayIso,
         AC.attach, AC.Resource.restrictR, AC.Resource.restrict,
-        HSystem.res, AC.Converter.relay, allFlushRel, forwardMRel, deliverRel,
-        deliverRRel, postRel, ePostRel, sumFlatRel, QIface.sumRelabel, AC.Relabel.comp,
+        HSystem.res, AC.Converter.relay, allFlushRel, forwardMRel, deliver1Rel,
+        deliver1BARel, postRel, ePostRel, sumFlatRel, QIface.sumRelabel, AC.Relabel.comp,
         AC.Relabel.sum, AC.Relabel.id, Sum.map, Sum.elim, Function.comp, _root_.id,
         ACLang.Eff.toProg, AC.run, hcl, packQ, MonoidalCategory.tensorHom_def,
         id_whiskerRight, whiskerLeft_id, Category.id_comp, Category.comp_id, Category.assoc]
@@ -1076,52 +951,52 @@ def availRealHom :
 /-- Real benign world observations equal `AvailReal` observations. -/
 theorem obs_avail_real (D : AC.Distinguisher (AvailIface ℓ)) :
     AC.obs ((((assumpRes n m k ℓ t).comp ((post n m k ℓ t).parL (EPostIface n m k ℓ t))).comp
-      (AC.Converter.parR (KEY.H ℓ).iface (postBetaR n m k ℓ t))).comp D) =
+      (AC.Converter.parR (KeyH ℓ).iface (postBetaR n m k ℓ t))).comp D) =
       (AC.attach D ((AvailReal n m k ℓ t).res.restrict (availRel ℓ))).obs := by
   -- 1. Move `parR _ postBetaR` onto `D`, then apply `PostRun.obs_real_eq_run`.
   have h1 :
       AC.obs ((((assumpRes n m k ℓ t).comp ((post n m k ℓ t).parL (EPostIface n m k ℓ t))).comp
-        (AC.Converter.parR (KEY.H ℓ).iface (postBetaR n m k ℓ t))).comp D) =
+        (AC.Converter.parR (KeyH ℓ).iface (postBetaR n m k ℓ t))).comp D) =
       AC.obs (((assumpRes n m k ℓ t).comp ((post n m k ℓ t).parL (EPostIface n m k ℓ t))).comp
-        ((AC.Converter.parR (KEY.H ℓ).iface (postBetaR n m k ℓ t)).comp D)) := by
+        ((AC.Converter.parR (KeyH ℓ).iface (postBetaR n m k ℓ t)).comp D)) := by
     rw [AC.obs_comp, AC.obs_comp, AC.toRes_comp]
-    exact (AC.attachCompIso (AC.Converter.parR (KEY.H ℓ).iface (postBetaR n m k ℓ t)) D
+    exact (AC.attachCompIso (AC.Converter.parR (KeyH ℓ).iface (postBetaR n m k ℓ t)) D
       ((assumpRes n m k ℓ t).comp ((post n m k ℓ t).parL (EPostIface n m k ℓ t))).toRes).obs_eq.symm
   rw [h1, PostRun.obs_real_eq_run n m k ℓ t]
   -- 2. Replace `postBetaR` by `(relay allFlushRel).comp zeta` using `postBetaR_equiv`!
   have h2 :
-      (AC.attach ((AC.Converter.parR (KEY.H ℓ).iface (postBetaR n m k ℓ t)).comp D)
+      (AC.attach ((AC.Converter.parR (KeyH ℓ).iface (postBetaR n m k ℓ t)).comp D)
         ((RUN .real n m k ℓ t).res.restrict (postRel n m k ℓ t))).obs =
-      (AC.attach ((AC.Converter.parR (KEY.H ℓ).iface
+      (AC.attach ((AC.Converter.parR (KeyH ℓ).iface
           ((AC.Converter.relay (allFlushRel n m k ℓ t)).comp (post_secure.zeta n m k ℓ t))).comp D)
         ((RUN .real n m k ℓ t).res.restrict (postRel n m k ℓ t))).obs := by
-    have heq : AC.Converter.parR (KEY.H ℓ).iface (postBetaR n m k ℓ t) ≈
-        AC.Converter.parR (KEY.H ℓ).iface
+    have heq : AC.Converter.parR (KeyH ℓ).iface (postBetaR n m k ℓ t) ≈
+        AC.Converter.parR (KeyH ℓ).iface
           ((AC.Converter.relay (allFlushRel n m k ℓ t)).comp (post_secure.zeta n m k ℓ t)) :=
       AC.Converter.q_eq_q.mp (by
         simp only [AC.Converter.q_parR, AC.Converter.q_eq_q.mpr (postBetaR_equiv n m k ℓ t)])
     have hconv : ((resToConv ((RUN .real n m k ℓ t).res.restrict (postRel n m k ℓ t))).comp
-        (AC.Converter.parR (KEY.H ℓ).iface (postBetaR n m k ℓ t))) ≈
+        (AC.Converter.parR (KeyH ℓ).iface (postBetaR n m k ℓ t))) ≈
         ((resToConv ((RUN .real n m k ℓ t).res.restrict (postRel n m k ℓ t))).comp
-          (AC.Converter.parR (KEY.H ℓ).iface
+          (AC.Converter.parR (KeyH ℓ).iface
             ((AC.Converter.relay (allFlushRel n m k ℓ t)).comp (post_secure.zeta n m k ℓ t)))) :=
       AC.Converter.Equiv.comp_right _ heq
     have hobs := AC.obs_congr (hconv.comp_left D)
     rw [AC.obs_comp, AC.obs_comp, AC.toRes_comp, AC.toRes_comp] at hobs
     have hobs' :
-        (AC.attach D (AC.attach (AC.Converter.parR (KEY.H ℓ).iface (postBetaR n m k ℓ t))
+        (AC.attach D (AC.attach (AC.Converter.parR (KeyH ℓ).iface (postBetaR n m k ℓ t))
           ((RUN .real n m k ℓ t).res.restrict (postRel n m k ℓ t)))).obs =
-        (AC.attach D (AC.attach (AC.Converter.parR (KEY.H ℓ).iface
+        (AC.attach D (AC.attach (AC.Converter.parR (KeyH ℓ).iface
             ((AC.Converter.relay (allFlushRel n m k ℓ t)).comp (post_secure.zeta n m k ℓ t)))
           ((RUN .real n m k ℓ t).res.restrict (postRel n m k ℓ t)))).obs := hobs
-    have ha1 := (AC.attachCompIso (AC.Converter.parR (KEY.H ℓ).iface (postBetaR n m k ℓ t)) D
+    have ha1 := (AC.attachCompIso (AC.Converter.parR (KeyH ℓ).iface (postBetaR n m k ℓ t)) D
       ((RUN .real n m k ℓ t).res.restrict (postRel n m k ℓ t))).obs_eq
-    have ha2 := (AC.attachCompIso (AC.Converter.parR (KEY.H ℓ).iface
+    have ha2 := (AC.attachCompIso (AC.Converter.parR (KeyH ℓ).iface
       ((AC.Converter.relay (allFlushRel n m k ℓ t)).comp (post_secure.zeta n m k ℓ t))) D
       ((RUN .real n m k ℓ t).res.restrict (postRel n m k ℓ t))).obs_eq
     exact ha1.trans (hobs'.trans ha2.symm)
   rw [h2]
-  have ha := (AC.attachCompIso (AC.Converter.parR (KEY.H ℓ).iface
+  have ha := (AC.attachCompIso (AC.Converter.parR (KeyH ℓ).iface
       ((AC.Converter.relay (allFlushRel n m k ℓ t)).comp (post_secure.zeta n m k ℓ t))) D
       ((RUN .real n m k ℓ t).res.restrict (postRel n m k ℓ t))).obs_eq
   rw [ha]
@@ -1928,20 +1803,13 @@ theorem dist_avail_mid (D : AC.Distinguisher (AvailIface ℓ)) :
 
 end Bridge4b
 
-/-! ## Step 6: Bridge 4c (`besideR (release.hsys ℓ) (KEY.hsys ℓ) ⟶ AvailMid true`, 0 error) -/
+/-! ## Step 6: Bridge 4c (`IdealAvailSys ℓ ⟶ AvailMid true`, 0 error) -/
 
 section Bridge4c
 
 variable (n m k ℓ : ℕ)
 
-/-- Fused ideal benign system `besideR (release.hsys ℓ) (KEY.hsys ℓ)`. -/
-abbrev IdealAvailSys (ℓ : ℕ) : HSystem (QIface.empty (C := QSys)) (AvailI ℓ) :=
-  HSystem.besideR (release.hsys ℓ) (KEY.hsys ℓ)
-
-/-- Plain alias for `(IdealAvailSys ℓ).S` to keep `whnf` fast. -/
-abbrev IdealAvailState (ℓ : ℕ) : Type := release.State ℓ × KEY.State ℓ
-
-/-- Classical normalizer on `release.State ℓ × KEY.State ℓ`. -/
+/-- Classical normalizer on `ReleaseState × KeyAbortState (Bits ℓ)`. -/
 def normIdealAvail (s : IdealAvailState ℓ) : IdealAvailState ℓ :=
   let (r, ks) := s
   let stA := ks.startedA
@@ -2136,238 +2004,41 @@ private theorem normIdealAvail_flush (s : IdealAvailState ℓ) :
   simp only [h_aS, h_ar, h_bm, h_ba, h_an, h_ab, h_jd, h_tA, h_tB, h_fA, h_fB, Bool.false_and,
     Bool.false_or, h_nSA]
 
-/-- Map `IdealAvailState ℓ` (with `Q = 𝟙_ QSys ⊗ 𝟙_ QSys`) into `AvailMid true` (with `Q = 𝟙_ QSys`),
+/-- Map `IdealAvailState ℓ` (`Q = 𝟙_ QSys`) into `AvailMid true` (`Q = 𝟙_ QSys`),
 sampling dummy uniform `(θ, θ')`. -/
 def mapIdealToMid (s : IdealAvailState ℓ) :
-    𝟙_ QSys ⊗ 𝟙_ QSys ⟶ AC.reg QSys (AvailMidState n ℓ) ⊗ 𝟙_ QSys :=
+    𝟙_ QSys ⟶ AC.reg QSys (AvailMidState n ℓ) ⊗ 𝟙_ QSys :=
   ACLang.sample (Bits n) fun θ =>
   ACLang.sample (Bits n) fun θ' =>
-    (λ_ (𝟙_ QSys)).hom ≫
-      writeP {
-        key := s.2.key, θ, θ',
-        aliceSent := s.1.aliceSent || s.2.newStartA,
-        arrived := s.1.arrived,
-        bobMeasured := s.1.bobMeasured || (s.1.arrived && s.2.newStartB),
-        baDone := s.1.baDone,
-        answered := s.1.answered || (s.1.baDone && s.2.newGetA),
-        abDone := s.1.abDone,
-        judged := s.1.judged || (s.1.abDone && s.2.newGetB),
-        vbDone := s.1.toAlice } (𝟙_ QSys)
+    writeP {
+      key := s.2.key, θ, θ',
+      aliceSent := s.1.aliceSent || s.2.newStartA,
+      arrived := s.1.arrived,
+      bobMeasured := s.1.bobMeasured || (s.1.arrived && s.2.newStartB),
+      baDone := s.1.baDone,
+      answered := s.1.answered || (s.1.baDone && s.2.newGetA),
+      abDone := s.1.abDone,
+      judged := s.1.judged || (s.1.abDone && s.2.newGetB),
+      vbDone := s.1.toAlice } (𝟙_ QSys)
 
-/-- Evaluate `IdealAvailSys.Flush` on a normalized state `sn` into `flushIdealState ℓ sn`. -/
-private theorem eval_idealAvail_flush {D : QSys} (s : IdealAvailState ℓ)
-    (g : Unit × IdealAvailState ℓ → (𝟙_ QSys ⊗ (𝟙_ QSys ⊗ 𝟙_ QSys) ⟶ D)) :
-    ((IdealAvailSys ℓ).handle (.inr release.out.Tag.Flush) () (normIdealAvail ℓ s)).eval g =
-      (eqToHom rfl) ≫ g ((), flushIdealState ℓ (normIdealAvail ℓ s)) := by
+/-- On any normalized `IdealAvailState`, `KeyHsys.flushIdealAvail` agrees with `flushIdealState`. -/
+private theorem flushIdealAvail_eq (s : IdealAvailState ℓ) :
+    flushIdealAvail (normIdealAvail ℓ s) = flushIdealState ℓ (normIdealAvail ℓ s) := by
   set sn := normIdealAvail ℓ s
   have hfA : sn.2.forA = if sn.1.toAlice then some true else none := rfl
   have hfB : sn.2.forB = if sn.1.toBob then some true else none := rfl
-  dsimp only [IdealAvailSys, HSystem.besideR, release.hsys]
-  rw [release.handle_out_Flush_eq]
-  -- Collapse the 7 pure state-update `when` branches of `release.handle_out_Flush` linearly into `tailProg`.
-  set aS := sn.1.aliceSent || sn.2.newStartA
-  set bm := sn.1.bobMeasured || (sn.2.newStartB && sn.1.arrived)
-  set an := sn.1.answered || (sn.2.newGetA && sn.1.baDone)
-  set jd := sn.1.judged || (sn.2.newGetB && sn.1.abDone)
-  set ar := sn.1.arrived || aS
-  set ba := sn.1.baDone || bm
-  set ab := sn.1.abDone || an
-  let tailProg (aS' ar' bm' ba' an' ab' jd' : Bool) :
-      HProg (KEY.E ℓ) (𝟙_ QSys) (𝟙_ QSys ⊗ 𝟙_ QSys) (Unit × release.State ℓ) :=
-    if (ab' && !sn.1.toBob) = true then
-      HProg.ask KEY.E.Tag.ToBob true (ρ_ (𝟙_ QSys)).inv fun _ =>
-        HProg.map (ρ_ (𝟙_ QSys)).hom
-          (if (jd' && !sn.1.toAlice) = true then
-            HProg.ask KEY.E.Tag.ToAlice true (ρ_ (𝟙_ QSys)).inv fun _ =>
-              HProg.map (ρ_ (𝟙_ QSys)).hom
-                (HProg.map (λ_ (𝟙_ QSys)).inv
-                  (HProg.pure ((), (
-                    { aliceSent := aS', arrived := ar', bobMeasured := bm',
-                      baDone := ba', answered := an', abDone := ab', judged := jd',
-                      toAlice := true, toBob := true } : release.State ℓ))))
-          else
-            HProg.map (λ_ (𝟙_ QSys)).inv
-              (HProg.pure ((), (
-                { aliceSent := aS', arrived := ar', bobMeasured := bm',
-                  baDone := ba', answered := an', abDone := ab', judged := jd',
-                  toAlice := sn.1.toAlice, toBob := true } : release.State ℓ))))
-    else
-      if (jd' && !sn.1.toAlice) = true then
-        HProg.ask KEY.E.Tag.ToAlice true (ρ_ (𝟙_ QSys)).inv fun _ =>
-          HProg.map (ρ_ (𝟙_ QSys)).hom
-            (HProg.map (λ_ (𝟙_ QSys)).inv
-              (HProg.pure ((), (
-                { aliceSent := aS', arrived := ar', bobMeasured := bm',
-                  baDone := ba', answered := an', abDone := ab', judged := jd',
-                  toAlice := true, toBob := sn.1.toBob } : release.State ℓ))))
-      else
-        HProg.map (λ_ (𝟙_ QSys)).inv
-          (HProg.pure ((), (
-            { aliceSent := aS', arrived := ar', bobMeasured := bm',
-              baDone := ba', answered := an', abDone := ab', judged := jd',
-              toAlice := sn.1.toAlice, toBob := sn.1.toBob } : release.State ℓ)))
-  have hifP : ∀ (c x : Bool) (P : Bool → HProg (KEY.E ℓ) (𝟙_ QSys) (𝟙_ QSys ⊗ 𝟙_ QSys) (Unit × release.State ℓ)),
-      (if c = true then P true else P x) = P (x || c) := fun c x P => by
-    cases c <;> simp
-  let K6 (aS' ar' bm' ba' an' jd' : Bool) :=
-    if an' = true then tailProg aS' ar' bm' ba' an' true jd' else tailProg aS' ar' bm' ba' an' sn.1.abDone jd'
-  let K5 (aS' ar' bm' an' jd' : Bool) :=
-    if bm' = true then K6 aS' ar' bm' true an' jd' else K6 aS' ar' bm' sn.1.baDone an' jd'
-  let K4 (aS' bm' an' jd' : Bool) :=
-    if aS' = true then K5 aS' true bm' an' jd' else K5 aS' sn.1.arrived bm' an' jd'
-  let K3 (aS' bm' an' : Bool) :=
-    if (sn.2.newGetB && sn.1.abDone) = true then K4 aS' bm' an' true else K4 aS' bm' an' sn.1.judged
-  let K2 (aS' bm' : Bool) :=
-    if (sn.2.newGetA && sn.1.baDone) = true then K3 aS' bm' true else K3 aS' bm' sn.1.answered
-  let K1 (aS' : Bool) :=
-    if (sn.2.newStartB && sn.1.arrived) = true then K2 aS' true else K2 aS' sn.1.bobMeasured
-  have hcollapse :
-      (if sn.2.newStartA = true then K1 true else K1 sn.1.aliceSent) =
-        tailProg aS ar bm ba an ab jd := by
-    rw [hifP sn.2.newStartA sn.1.aliceSent K1]
-    dsimp only [K1]
-    rw [hifP (sn.2.newStartB && sn.1.arrived) sn.1.bobMeasured (K2 _)]
-    dsimp only [K2]
-    rw [hifP (sn.2.newGetA && sn.1.baDone) sn.1.answered (K3 _ _)]
-    dsimp only [K3]
-    rw [hifP (sn.2.newGetB && sn.1.abDone) sn.1.judged (K4 _ _ _)]
-    dsimp only [K4]
-    rw [hifP aS sn.1.arrived (fun ar' => K5 aS ar' bm an jd)]
-    dsimp only [K5]
-    rw [hifP bm sn.1.baDone (fun ba' => K6 aS ar bm ba' an jd)]
-    dsimp only [K6]
-    rw [hifP an sn.1.abDone (fun ab' => tailProg aS ar bm ba an ab' jd)]
-  let Rkey := (KEY.hsys ℓ).relabel
-    { f := Sum.inr, hQ := fun _ => rfl, hqIn := fun _ => rfl, hA := fun _ => rfl, hqOut := fun _ => rfl }
-  have hlook : ∀ (P : Bool × Bool × Bool × Bool →
-      HProg (KEY.E ℓ) (𝟙_ QSys ⊗ 𝟙_ QSys) (𝟙_ QSys ⊗ 𝟙_ QSys) (Unit × release.State ℓ))
-      (k : (Unit × release.State ℓ) × KEY.State ℓ → ((𝟙_ QSys ⊗ 𝟙_ QSys) ⊗ 𝟙_ QSys ⟶ D)),
-      (HProg.interp Rkey
-        (HProg.map (λ_ (𝟙_ QSys)).hom (HProg.ask KEY.E.Tag.Look () (ρ_ (𝟙_ QSys)).inv P)) sn.2).eval k =
-      ((λ_ (𝟙_ QSys)).hom ▷ 𝟙_ QSys) ≫
-        ((ρ_ (𝟙_ QSys)).inv ▷ 𝟙_ QSys ≫ (α_ (𝟙_ QSys) (𝟙_ QSys) (𝟙_ QSys)).hom) ≫
-        (𝟙_ QSys ◁ (eqToHom rfl ▷ 𝟙_ QSys)) ≫
-        (𝟙_ QSys ◁ (λ_ (𝟙_ QSys)).hom) ≫
-        (𝟙_ QSys ◁ (λ_ (𝟙_ QSys)).inv) ≫
-        (𝟙_ QSys ◁ (eqToHom rfl ▷ 𝟙_ QSys)) ≫
-        (α_ (𝟙_ QSys) (𝟙_ QSys) (𝟙_ QSys)).inv ≫
-        (HProg.interp Rkey
-          (P (sn.2.newStartA, sn.2.newGetA, sn.2.newStartB, sn.2.newGetB))
-          { sn.2 with newStartA := false, newGetA := false, newStartB := false, newGetB := false }).eval k := by
-    intro P k
-    rw [HProg.interp, HProg.interp]
-    simp only [HProg.eval_map]
-    have hL : Rkey.handle KEY.E.Tag.Look () sn.2 =
-        HProg.map (eqToHom rfl ▷ KEY.QState ℓ)
-          ((KEY.handle_E_Look ℓ () sn.2).bind fun r =>
-            HProg.map (eqToHom rfl ▷ KEY.QState ℓ) (HProg.pure (r.1, r.2))) := rfl
-    rw [hL, KEY.handle_E_Look_eq]
-    simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, eqToHom_refl, Category.assoc]
-    rfl
-  rw [HProg.eval_map, HProg.eval_bind]
-  dsimp -zeta only
-  erw [hlook]
-  dsimp -zeta only
-  rw [HProg.interp, HProg.eval_map]
-  change _ ≫ _ ≫ _ ≫ _ ≫ _ ≫ _ ≫ _ ≫ _ ≫ _ ≫
-    (HProg.interp Rkey
-      (if sn.2.newStartA = true then K1 true else K1 sn.1.aliceSent) _).eval _ = _
-  rw [hcollapse]
-  have hcond_b : (ab && !sn.1.toBob) = true → sn.2.forB = none := fun h => by
-    have htBF : sn.1.toBob = false := by simpa using (Bool.and_eq_true _ _).mp h |>.2
-    rw [hfB, htBF]; rfl
-  have hcond_a : (jd && !sn.1.toAlice) = true → sn.2.forA = none := fun h => by
-    have htAF : sn.1.toAlice = false := by simpa using (Bool.and_eq_true _ _).mp h |>.2
-    rw [hfA, htAF]; rfl
-  have hm : ∀ (f : 𝟙_ QSys ⊗ (𝟙_ QSys ⊗ 𝟙_ QSys) ⟶ 𝟙_ QSys ⊗ (𝟙_ QSys ⊗ 𝟙_ QSys)),
-      f ≫ g ((), flushIdealState ℓ sn) = g ((), flushIdealState ℓ sn) := fun f => by
-    have hf : f = 𝟙 _ := by
-      let e : 𝟙_ QSys ⊗ (𝟙_ QSys ⊗ 𝟙_ QSys) ≅ 𝟙_ QSys :=
-        (λ_ (𝟙_ QSys ⊗ 𝟙_ QSys)).trans (λ_ (𝟙_ QSys))
-      exact (cancel_mono e.hom).mp
-        ((AC.Affine.discard_unique _).trans (AC.Affine.discard_unique _).symm)
-    rw [hf, Category.id_comp]
-  have hTB : ∀ st, Rkey.handle KEY.E.Tag.ToBob true st =
-      HProg.map (eqToHom rfl ▷ KEY.QState ℓ)
-        ((KEY.handle_E_ToBob ℓ true st).bind fun r =>
-          HProg.map (eqToHom rfl ▷ KEY.QState ℓ) (HProg.pure (r.1, r.2))) := fun _ => rfl
-  have hTA : ∀ st, Rkey.handle KEY.E.Tag.ToAlice true st =
-      HProg.map (eqToHom rfl ▷ KEY.QState ℓ)
-        ((KEY.handle_E_ToAlice ℓ true st).bind fun r =>
-          HProg.map (eqToHom rfl ▷ KEY.QState ℓ) (HProg.pure (r.1, r.2))) := fun _ => rfl
-  dsimp only [tailProg]
-  by_cases hB : (ab && !sn.1.toBob) = true <;> by_cases hA : (jd && !sn.1.toAlice) = true
-  · have hfB0 := hcond_b hB
-    have hfA0 := hcond_a hA
-    have htB_or : (sn.1.toBob || ab) = true := by
-      have : ab = true := (Bool.and_eq_true _ _).mp hB |>.1; simp [this]
-    have htA_or : (sn.1.toAlice || jd) = true := by
-      have : jd = true := (Bool.and_eq_true _ _).mp hA |>.1; simp [this]
-    simp only [hB, hA, ↓reduceIte, HProg.interp, hTB, hTA, HProg.bind, HProg.whiskerL, HProg.eval_map,
-      HProg.eval_pure, KEY.handle_E_ToBob_eq, KEY.handle_E_ToAlice_eq, hfB0, hfA0,
-      Option.isNone_none, eqToHom_refl, Category.id_comp, ← Category.assoc]
-    have hst : (
-        { aliceSent := aS, arrived := ar, bobMeasured := bm, baDone := ba,
-          answered := an, abDone := ab, judged := jd, toAlice := true, toBob := true },
-        { key := sn.2.key, startedA := sn.2.startedA, startedB := sn.2.startedB,
-          forA := some true, forB := some true, newStartA := false, newGetA := false,
-          newStartB := false, newGetB := false }) = flushIdealState ℓ sn := by
-      dsimp only [flushIdealState]
-      simp only [aS, bm, an, jd, ar, ba, ab, hB, hA, htB_or, htA_or, ↓reduceIte]
-    rw [hst]; exact hm _
-  · have hfB0 := hcond_b hB
-    have hAF : (jd && !sn.1.toAlice) = false := Bool.eq_false_iff.mpr hA
-    have htB_or : (sn.1.toBob || ab) = true := by
-      have : ab = true := (Bool.and_eq_true _ _).mp hB |>.1; simp [this]
-    have htA_or : (sn.1.toAlice || jd) = sn.1.toAlice := by
-      cases ht : sn.1.toAlice <;> cases hj : jd <;> simp_all
-    simp only [hB, hAF, Bool.false_eq_true, ↓reduceIte, HProg.interp, hTB, HProg.bind, HProg.whiskerL,
-      HProg.eval_map, HProg.eval_pure, KEY.handle_E_ToBob_eq, hfB0, Option.isNone_none,
-      eqToHom_refl, Category.id_comp, ← Category.assoc]
-    have hst : (
-        { aliceSent := aS, arrived := ar, bobMeasured := bm, baDone := ba,
-          answered := an, abDone := ab, judged := jd, toAlice := sn.1.toAlice, toBob := true },
-        { key := sn.2.key, startedA := sn.2.startedA, startedB := sn.2.startedB,
-          forA := sn.2.forA, forB := some true, newStartA := false, newGetA := false,
-          newStartB := false, newGetB := false }) = flushIdealState ℓ sn := by
-      dsimp only [flushIdealState]
-      simp only [aS, bm, an, jd, ar, ba, ab, hB, hAF, htB_or, htA_or, Bool.false_eq_true, ↓reduceIte]
-    rw [hst]; exact hm _
-  · have hBF : (ab && !sn.1.toBob) = false := Bool.eq_false_iff.mpr hB
-    have hfA0 := hcond_a hA
-    have htB_or : (sn.1.toBob || ab) = sn.1.toBob := by
-      cases ht : sn.1.toBob <;> cases hab' : ab <;> simp_all
-    have htA_or : (sn.1.toAlice || jd) = true := by
-      have : jd = true := (Bool.and_eq_true _ _).mp hA |>.1; simp [this]
-    simp only [hBF, hA, Bool.false_eq_true, ↓reduceIte, HProg.interp, hTA, HProg.bind, HProg.whiskerL,
-      HProg.eval_map, HProg.eval_pure, KEY.handle_E_ToAlice_eq, hfA0, Option.isNone_none,
-      eqToHom_refl, Category.id_comp, ← Category.assoc]
-    have hst : (
-        { aliceSent := aS, arrived := ar, bobMeasured := bm, baDone := ba,
-          answered := an, abDone := ab, judged := jd, toAlice := true, toBob := sn.1.toBob },
-        { key := sn.2.key, startedA := sn.2.startedA, startedB := sn.2.startedB,
-          forA := some true, forB := sn.2.forB, newStartA := false, newGetA := false,
-          newStartB := false, newGetB := false }) = flushIdealState ℓ sn := by
-      dsimp only [flushIdealState]
-      simp only [aS, bm, an, jd, ar, ba, ab, hBF, hA, htB_or, htA_or, Bool.false_eq_true, ↓reduceIte]
-    rw [hst]; exact hm _
-  · have hBF : (ab && !sn.1.toBob) = false := Bool.eq_false_iff.mpr hB
-    have hAF : (jd && !sn.1.toAlice) = false := Bool.eq_false_iff.mpr hA
-    have htB_or : (sn.1.toBob || ab) = sn.1.toBob := by
-      cases ht : sn.1.toBob <;> cases hab' : ab <;> simp_all
-    have htA_or : (sn.1.toAlice || jd) = sn.1.toAlice := by
-      cases ht : sn.1.toAlice <;> cases hj : jd <;> simp_all
-    simp only [hBF, hAF, Bool.false_eq_true, ↓reduceIte, HProg.interp,
-      HProg.eval_map, HProg.eval_pure, eqToHom_refl, Category.id_comp, ← Category.assoc]
-    have hst : (
-        { aliceSent := aS, arrived := ar, bobMeasured := bm, baDone := ba,
-          answered := an, abDone := ab, judged := jd, toAlice := sn.1.toAlice, toBob := sn.1.toBob },
-        { key := sn.2.key, startedA := sn.2.startedA, startedB := sn.2.startedB,
-          forA := sn.2.forA, forB := sn.2.forB, newStartA := false, newGetA := false,
-          newStartB := false, newGetB := false }) = flushIdealState ℓ sn := by
-      dsimp only [flushIdealState]
-      simp only [aS, bm, an, jd, ar, ba, ab, hBF, hAF, htB_or, htA_or, Bool.false_eq_true, ↓reduceIte]
-    rw [hst]; exact hm _
+  have h1 : ∀ x y : Bool, (y || x && !y) = (y || x) := by decide
+  have h2 : ∀ x y : Bool,
+      (if x && !y then (if y then some true else none).or (some true) else if y then some true else none) =
+      (if x && !y then some true else if y then some true else none) := by decide
+  have h3 : ∀ (f : KeyFlags) (b a : Bool),
+      (if a then (if b then f.toBob true else f).toAlice true else if b then f.toBob true else f) =
+      { f with
+          forA := if a then f.forA.or (some true) else f.forA,
+          forB := if b then f.forB.or (some true) else f.forB } := by
+    intro f b a; cases b <;> cases a <;> rfl
+  simp only [flushIdealAvail, flushIdealState, releaseStep, KeyAbortState.toFlags,
+    KeyAbortState.ofPair, KeyFlags.look, h3, hfA, hfB, h1, h2]
 
 /-- **Bridge 4c**: exact `0`-error simulation `IdealAvailSys ℓ ⟶ AvailMid true`. -/
 def idealAvailToMidHomOn :
@@ -2376,137 +2047,51 @@ def idealAvailToMidHomOn :
     (normIdealAvail ℓ) (mapIdealToMid n ℓ)
     (by
       -- `initN`
-      dsimp only [IdealAvailSys, HSystem.besideR, HSystem.initM, release.hsys, KEY.hsys]
-      rw [release.init_eq, KEY.init_eq]
-      simp only [HProg.bind, HProg.whiskerR, HProg.whiskerL, HProg.eval_map, HProg.eval_draw,
-        HProg.eval_pure, normIdealAvail, Bool.false_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte])
+      dsimp only [IdealAvailSys, HSystem.initM, KeyAbortState.ofPair]
+      simp only [HProg.eval_draw, HProg.eval_pure, normIdealAvail, Bool.false_and, Bool.false_or,
+        Bool.false_eq_true, ↓reduceIte])
     (by
       -- `stepN`
       intro j q s
       set sn := normIdealAvail ℓ s
       rcases j with (a | b) | f
       · cases a
-        · -- `A.Start`
-          cases q
-          dsimp only [IdealAvailSys, HSystem.besideR, KEY.hsys]
-          rw [KEY.handle_A_Start_eq]
-          simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
-          dsimp only [sn]
+        · cases q
+          dsimp only [IdealAvailSys, HProg.eval_pure, sn]
           rw [normIdealAvail_step_A_Start]
-        · -- `A.Get`
-          cases q
-          dsimp only [IdealAvailSys, HSystem.besideR, KEY.hsys]
-          rw [KEY.handle_A_Get_eq]
+        · cases q
+          dsimp only [IdealAvailSys]
           cases hstA : sn.2.startedA
-          · simp only [hstA, Bool.not_false, ↓reduceIte, HProg.bind, HProg.whiskerL, HProg.eval_map,
-              HProg.eval_pure]
-            have hEq : (sn.1, (
-                { key := sn.2.key, startedA := false, startedB := sn.2.startedB,
-                  forA := sn.2.forA, forB := sn.2.forB, newStartA := sn.2.newStartA,
-                  newGetA := sn.2.newGetA, newStartB := sn.2.newStartB, newGetB := sn.2.newGetB } : KEY.State ℓ)) =
-              sn := by rw [← hstA]
+          · simp only [Bool.not_false, ↓reduceIte, HProg.eval_pure]
+            have hEq : (sn.1, sn.2) = sn := rfl
             rw [hEq]; dsimp only [sn]; rw [normIdealAvail_idem]
-          · simp only [hstA, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-            cases hfA : sn.2.forA with
-            | none =>
-              simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
-              have hEq : (sn.1, (
-                  { key := sn.2.key, startedA := true, startedB := sn.2.startedB,
-                    forA := none, forB := sn.2.forB, newStartA := sn.2.newStartA, newGetA := true,
-                    newStartB := sn.2.newStartB, newGetB := sn.2.newGetB } : KEY.State ℓ)) =
+          · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, HProg.eval_pure]
+            have hEq : (sn.1, { sn.2 with startedA := true, newGetA := true }) =
                 (sn.1, { sn.2 with newGetA := true }) := by
-                rw [← hstA, ← hfA]
-              rw [hEq]; dsimp only [sn]; rw [normIdealAvail_step_A_Get ℓ s hstA]
-            | some b =>
-              cases b with
-              | false =>
-                simp only [Bool.false_eq_true, ↓reduceIte,
-                  HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
-                have hEq : (sn.1, (
-                    { key := sn.2.key, startedA := true, startedB := sn.2.startedB,
-                      forA := some false, forB := sn.2.forB, newStartA := sn.2.newStartA, newGetA := true,
-                      newStartB := sn.2.newStartB, newGetB := sn.2.newGetB } : KEY.State ℓ)) =
-                  (sn.1, { sn.2 with newGetA := true }) := by
-                  rw [← hstA, ← hfA]
-                rw [hEq]; dsimp only [sn]; rw [normIdealAvail_step_A_Get ℓ s hstA]
-              | true =>
-                simp only [↓reduceIte,
-                  HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
-                have hEq : (sn.1, (
-                    { key := sn.2.key, startedA := true, startedB := sn.2.startedB,
-                      forA := some true, forB := sn.2.forB, newStartA := sn.2.newStartA, newGetA := true,
-                      newStartB := sn.2.newStartB, newGetB := sn.2.newGetB } : KEY.State ℓ)) =
-                  (sn.1, { sn.2 with newGetA := true }) := by
-                  rw [← hfA, ← hstA]
-                rw [hEq]; dsimp only [sn]; rw [normIdealAvail_step_A_Get ℓ s hstA]
+              rw [← hstA]
+            rw [hEq]; dsimp only [sn]; rw [normIdealAvail_step_A_Get ℓ s hstA]
       · cases b
-        · -- `B.Start`
-          cases q
-          dsimp only [IdealAvailSys, HSystem.besideR, KEY.hsys]
-          rw [KEY.handle_B_Start_eq]
-          simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
-          dsimp only [sn]
+        · cases q
+          dsimp only [IdealAvailSys, HProg.eval_pure, sn]
           rw [normIdealAvail_step_B_Start]
-        · -- `B.Get`
-          cases q
-          dsimp only [IdealAvailSys, HSystem.besideR, KEY.hsys]
-          rw [KEY.handle_B_Get_eq]
+        · cases q
+          dsimp only [IdealAvailSys]
           cases hstB : sn.2.startedB
-          · simp only [hstB, Bool.not_false, ↓reduceIte, HProg.bind, HProg.whiskerL, HProg.eval_map,
-              HProg.eval_pure]
-            have hEq : (sn.1, (
-                { key := sn.2.key, startedA := sn.2.startedA, startedB := false,
-                  forA := sn.2.forA, forB := sn.2.forB, newStartA := sn.2.newStartA,
-                  newGetA := sn.2.newGetA, newStartB := sn.2.newStartB, newGetB := sn.2.newGetB } : KEY.State ℓ)) =
-              sn := by rw [← hstB]
+          · simp only [Bool.not_false, ↓reduceIte, HProg.eval_pure]
+            have hEq : (sn.1, sn.2) = sn := rfl
             rw [hEq]; dsimp only [sn]; rw [normIdealAvail_idem]
-          · simp only [hstB, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-            cases hfB : sn.2.forB with
-            | none =>
-              simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
-              have hEq : (sn.1, (
-                  { key := sn.2.key, startedA := sn.2.startedA, startedB := true,
-                    forA := sn.2.forA, forB := none, newStartA := sn.2.newStartA, newGetA := sn.2.newGetA,
-                    newStartB := sn.2.newStartB, newGetB := true } : KEY.State ℓ)) =
+          · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, HProg.eval_pure]
+            have hEq : (sn.1, { sn.2 with startedB := true, newGetB := true }) =
                 (sn.1, { sn.2 with newGetB := true }) := by
-                rw [← hstB, ← hfB]
-              rw [hEq]; dsimp only [sn]; rw [normIdealAvail_step_B_Get ℓ s hstB]
-            | some b =>
-              cases b with
-              | false =>
-                simp only [Bool.false_eq_true, ↓reduceIte,
-                  HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
-                have hEq : (sn.1, (
-                    { key := sn.2.key, startedA := sn.2.startedA, startedB := true,
-                      forA := sn.2.forA, forB := some false, newStartA := sn.2.newStartA, newGetA := sn.2.newGetA,
-                      newStartB := sn.2.newStartB, newGetB := true } : KEY.State ℓ)) =
-                  (sn.1, { sn.2 with newGetB := true }) := by
-                  rw [← hstB, ← hfB]
-                rw [hEq]; dsimp only [sn]; rw [normIdealAvail_step_B_Get ℓ s hstB]
-              | true =>
-                simp only [↓reduceIte,
-                  HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
-                have hEq : (sn.1, (
-                    { key := sn.2.key, startedA := sn.2.startedA, startedB := true,
-                      forA := sn.2.forA, forB := some true, newStartA := sn.2.newStartA, newGetA := sn.2.newGetA,
-                      newStartB := sn.2.newStartB, newGetB := true } : KEY.State ℓ)) =
-                  (sn.1, { sn.2 with newGetB := true }) := by
-                  rw [← hfB, ← hstB]
-                rw [hEq]; dsimp only [sn]; rw [normIdealAvail_step_B_Get ℓ s hstB]
-      · -- `Flush`
-        cases f; cases q
-        rw [eval_idealAvail_flush, eval_idealAvail_flush, normIdealAvail_flush])
+              rw [← hstB]
+            rw [hEq]; dsimp only [sn]; rw [normIdealAvail_step_B_Get ℓ s hstB]
+      · cases f; cases q
+        dsimp only [IdealAvailSys, HProg.eval_pure, sn]
+        rw [flushIdealAvail_eq, normIdealAvail_flush])
     (by
       -- `init`
-      dsimp only [IdealAvailSys, AvailMid, HSystem.besideR, HSystem.initM, release.hsys,
-        KEY.hsys, availMidInit]
-      rw [release.init_eq, KEY.init_eq]
-      simp only [HProg.bind, HProg.whiskerR, HProg.whiskerL, HProg.eval_map, HProg.eval_draw,
-        HProg.eval_pure, mapIdealToMid, Bool.or_false, Bool.false_and, comp_sample_hom]
-      refine congrArg (ACLang.sample _) (funext fun key =>
-        congrArg (ACLang.sample _) (funext fun θ =>
-        congrArg (ACLang.sample _) (funext fun θ' => ?_)))
-      simp only [Iso.inv_hom_id_assoc])
+      dsimp only [IdealAvailSys, AvailMid, HSystem.initM, availMidInit, KeyAbortState.ofPair]
+      simp only [HProg.eval_draw, HProg.eval_pure, mapIdealToMid, Bool.or_false, Bool.false_and])
     (by
       -- `step`
       intro j q s
@@ -2539,61 +2124,39 @@ def idealAvailToMidHomOn :
             (AvailMid true n m k ℓ).stepM j =
           ACLang.sample (Bits n) fun θ =>
           ACLang.sample (Bits n) fun θ' =>
-            ((AvailI ℓ).qInObj j ◁ (λ_ (𝟙_ QSys)).hom) ≫
-              ((availMidHandle true n m k ℓ j q
-                { key := sn.2.key, θ, θ',
-                  aliceSent := sn.1.aliceSent || sn.2.newStartA,
-                  arrived := sn.1.arrived,
-                  bobMeasured := sn.1.bobMeasured || (sn.1.arrived && sn.2.newStartB),
-                  baDone := sn.1.baDone,
-                  answered := sn.1.answered || (sn.1.baDone && sn.2.newGetA),
-                  abDone := sn.1.abDone,
-                  judged := sn.1.judged || (sn.1.abDone && sn.2.newGetB),
-                  vbDone := sn.1.toAlice }).eval
-                fun r => writeQ r.1 ((AvailI ℓ).qOut j) ⊗ₘ writeP r.2 (𝟙_ QSys)) := by
+            ((availMidHandle true n m k ℓ j q
+              { key := sn.2.key, θ, θ',
+                aliceSent := sn.1.aliceSent || sn.2.newStartA,
+                arrived := sn.1.arrived,
+                bobMeasured := sn.1.bobMeasured || (sn.1.arrived && sn.2.newStartB),
+                baDone := sn.1.baDone,
+                answered := sn.1.answered || (sn.1.baDone && sn.2.newGetA),
+                abDone := sn.1.abDone,
+                judged := sn.1.judged || (sn.1.abDone && sn.2.newGetB),
+                vbDone := sn.1.toAlice }).eval
+              fun r => writeQ r.1 ((AvailI ℓ).qOut j) ⊗ₘ writeP r.2 (𝟙_ QSys)) := by
         conv_lhs =>
           simp only [mapIdealToMid, MonoidalCategory.tensorHom_def, whiskerLeft_sample_hom,
             comp_sample_hom, sample_comp_hom]
         refine congrArg (ACLang.sample _) (funext fun θ =>
           congrArg (ACLang.sample _) (funext fun θ' => ?_))
-        rw [← MonoidalCategory.tensorHom_def, ← Category.id_comp (writeQ q _), ← tensorHom_comp_tensorHom,
-          Category.assoc, (AvailMid true n m k ℓ).step_written j q _, id_tensorHom]
+        rw [← MonoidalCategory.tensorHom_def, (AvailMid true n m k ℓ).step_written j q _]
       rw [hrhs_pull]
-      have hmon : (α_ (𝟙_ QSys) (𝟙_ QSys) (𝟙_ QSys)).inv ≫
-          ((β_ (𝟙_ QSys) (𝟙_ QSys)).hom ▷ 𝟙_ QSys) ≫
-          (α_ (𝟙_ QSys) (𝟙_ QSys) (𝟙_ QSys)).hom ≫
-          (𝟙_ QSys ◁ (λ_ (𝟙_ QSys)).hom) ≫
-          (𝟙_ QSys ◁ (λ_ (𝟙_ QSys)).inv) ≫
-          (α_ (𝟙_ QSys) (𝟙_ QSys) (𝟙_ QSys)).inv ≫
-          ((β_ (𝟙_ QSys) (𝟙_ QSys)).inv ▷ 𝟙_ QSys) ≫
-          (α_ (𝟙_ QSys) (𝟙_ QSys) (𝟙_ QSys)).hom ≫
-          (𝟙_ QSys ◁ (λ_ (𝟙_ QSys)).hom) = 𝟙_ QSys ◁ (λ_ (𝟙_ QSys)).hom :=
-        (cancel_mono (λ_ (𝟙_ QSys)).hom).mp
-          ((AC.Affine.discard_unique _).trans (AC.Affine.discard_unique _).symm)
       rcases j with (a | b) | f
       · cases a
         · -- `A.Start`
           cases q
-          dsimp only [IdealAvailSys, HSystem.besideR, KEY.hsys, availMidHandle]
-          rw [KEY.handle_A_Start_eq]
-          simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure, mapIdealToMid,
-            MonoidalCategory.tensorHom_def, whiskerLeft_sample_hom, comp_sample_hom, Bool.or_true]
-          refine congrArg (ACLang.sample _) (funext fun θ =>
-            congrArg (ACLang.sample _) (funext fun θ' => ?_))
-          simp only [Category.assoc, MonoidalCategory.whiskerLeft_comp]
-          rw [← whisker_exchange_assoc, reassoc_of% hmon]
+          dsimp only [IdealAvailSys, availMidHandle]
+          simp only [HProg.eval_pure, mapIdealToMid, MonoidalCategory.tensorHom_def,
+            whiskerLeft_sample_hom, comp_sample_hom, Bool.or_true]
         · -- `A.Get`
           cases q
-          dsimp only [IdealAvailSys, HSystem.besideR, KEY.hsys, availMidHandle]
-          rw [KEY.handle_A_Get_eq, haS_eq]
+          dsimp only [IdealAvailSys, availMidHandle]
+          rw [haS_eq]
           cases hstA : sn.2.startedA
           · simp only [hstA, Bool.not_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-              HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure, mapIdealToMid, haS_eq,
-              MonoidalCategory.tensorHom_def, whiskerLeft_sample_hom, comp_sample_hom]
-            refine congrArg (ACLang.sample _) (funext fun θ =>
-              congrArg (ACLang.sample _) (funext fun θ' => ?_))
-            simp only [Category.assoc, MonoidalCategory.whiskerLeft_comp]
-            rw [← whisker_exchange_assoc, reassoc_of% hmon]
+              HProg.eval_pure, mapIdealToMid, haS_eq, MonoidalCategory.tensorHom_def,
+              whiskerLeft_sample_hom, comp_sample_hom]
           · cases hba : sn.1.baDone
             · have htAF : sn.1.toAlice = false := by
                 cases h : sn.1.toAlice
@@ -2602,114 +2165,76 @@ def idealAvailToMidHomOn :
               have hfA0 : sn.2.forA = none := by rw [hfA, htAF]; rfl
               simp only [hstA, hba, hfA0, Bool.not_true, Bool.and_false,
                 Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
-                HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure, mapIdealToMid, haS_eq,
-                MonoidalCategory.tensorHom_def, whiskerLeft_sample_hom, comp_sample_hom]
-              refine congrArg (ACLang.sample _) (funext fun θ =>
-                congrArg (ACLang.sample _) (funext fun θ' => ?_))
-              simp only [Category.assoc, MonoidalCategory.whiskerLeft_comp]
-              rw [← whisker_exchange_assoc, reassoc_of% hmon]
+                HProg.eval_pure, mapIdealToMid, haS_eq, MonoidalCategory.tensorHom_def,
+                whiskerLeft_sample_hom, comp_sample_hom]
             · cases htA : sn.1.toAlice
               · have hfA0 : sn.2.forA = none := by rw [hfA, htA]; rfl
                 simp only [hstA, hba, htA, hfA0, Bool.not_true, Bool.and_true,
                   Bool.or_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-                  HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure, mapIdealToMid, haS_eq,
-                  MonoidalCategory.tensorHom_def, whiskerLeft_sample_hom, comp_sample_hom]
-                refine congrArg (ACLang.sample _) (funext fun θ =>
-                  congrArg (ACLang.sample _) (funext fun θ' => ?_))
-                simp only [Category.assoc, MonoidalCategory.whiskerLeft_comp]
-                rw [← whisker_exchange_assoc, reassoc_of% hmon]
+                  HProg.eval_pure, mapIdealToMid, haS_eq, MonoidalCategory.tensorHom_def,
+                  whiskerLeft_sample_hom, comp_sample_hom]
               · have hfA1 : sn.2.forA = some true := by rw [hfA, htA]; rfl
                 simp only [hstA, hba, htA, hfA1, Bool.not_true, Bool.and_true,
-                  Bool.true_or, Bool.or_true, Bool.false_eq_true, ↓reduceIte, HProg.bind,
-                  HProg.whiskerL, HProg.eval_map, HProg.eval_pure, mapIdealToMid, haS_eq,
-                  MonoidalCategory.tensorHom_def, whiskerLeft_sample_hom, comp_sample_hom]
-                refine congrArg (ACLang.sample _) (funext fun θ =>
-                  congrArg (ACLang.sample _) (funext fun θ' => ?_))
-                simp only [Category.assoc, MonoidalCategory.whiskerLeft_comp]
-                rw [← whisker_exchange_assoc, reassoc_of% hmon]
+                  Bool.true_or, Bool.or_true, Bool.false_eq_true, ↓reduceIte,
+                  HProg.eval_pure, mapIdealToMid, haS_eq, MonoidalCategory.tensorHom_def,
+                  whiskerLeft_sample_hom, comp_sample_hom]
       · cases b
         · -- `B.Start`
           cases q
-          dsimp only [IdealAvailSys, HSystem.besideR, KEY.hsys, availMidHandle]
-          rw [KEY.handle_B_Start_eq]
+          dsimp only [IdealAvailSys, availMidHandle]
           cases har : sn.1.arrived <;> cases hbm : sn.1.bobMeasured <;> cases hnSB : sn.2.newStartB <;>
-            (simp only [har, hbm, Bool.and_true, Bool.and_false,
+            simp only [har, hbm, Bool.and_true, Bool.and_false,
               Bool.or_true, Bool.or_false, Bool.not_true, Bool.not_false,
-              Bool.false_eq_true, ↓reduceIte, HProg.bind, HProg.whiskerL, HProg.eval_map,
-              HProg.eval_pure, mapIdealToMid, MonoidalCategory.tensorHom_def,
-              whiskerLeft_sample_hom, comp_sample_hom];
-             refine congrArg (ACLang.sample _) (funext fun θ =>
-               congrArg (ACLang.sample _) (funext fun θ' => ?_));
-             simp only [Category.assoc, MonoidalCategory.whiskerLeft_comp];
-             rw [← whisker_exchange_assoc, reassoc_of% hmon])
+              Bool.false_eq_true, ↓reduceIte, HProg.eval_pure, mapIdealToMid,
+              MonoidalCategory.tensorHom_def, whiskerLeft_sample_hom, comp_sample_hom]
         · -- `B.Get`
           cases q
-          dsimp only [IdealAvailSys, HSystem.besideR, KEY.hsys, availMidHandle]
-          rw [KEY.handle_B_Get_eq]
+          dsimp only [IdealAvailSys, availMidHandle]
           cases hab : sn.1.abDone
           · have hfB0 : sn.2.forB = none := by rw [hfB, hab]; rfl
             cases hstB : sn.2.startedB <;>
-              (simp only [hab, hstB, hfB0, Bool.not_true, Bool.not_false, Bool.and_false,
+              simp only [hab, hfB0, Bool.not_true, Bool.not_false, Bool.and_false,
                 Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
-                HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure, mapIdealToMid,
-                MonoidalCategory.tensorHom_def, whiskerLeft_sample_hom, comp_sample_hom];
-               refine congrArg (ACLang.sample _) (funext fun θ =>
-                 congrArg (ACLang.sample _) (funext fun θ' => ?_));
-               simp only [Category.assoc, MonoidalCategory.whiskerLeft_comp];
-               rw [← whisker_exchange_assoc, reassoc_of% hmon])
+                HProg.eval_pure, mapIdealToMid, MonoidalCategory.tensorHom_def,
+                whiskerLeft_sample_hom, comp_sample_hom]
           · have ⟨hbmT, hstBT⟩ := hab_bm hab
             have hfB1 : sn.2.forB = some true := by rw [hfB, hab]; rfl
             simp only [hab, hbmT, hstBT, hfB1, Bool.not_true, Bool.true_or, Bool.and_true,
-              Bool.or_true, Bool.false_eq_true, ↓reduceIte, HProg.bind, HProg.whiskerL,
-              HProg.eval_map, HProg.eval_pure, mapIdealToMid, MonoidalCategory.tensorHom_def,
-              whiskerLeft_sample_hom, comp_sample_hom]
-            refine congrArg (ACLang.sample _) (funext fun θ =>
-              congrArg (ACLang.sample _) (funext fun θ' => ?_))
-            simp only [Category.assoc, MonoidalCategory.whiskerLeft_comp]
-            rw [← whisker_exchange_assoc, reassoc_of% hmon]
+              Bool.or_true, Bool.false_eq_true, ↓reduceIte, HProg.eval_pure, mapIdealToMid,
+              MonoidalCategory.tensorHom_def, whiskerLeft_sample_hom, comp_sample_hom]
       · -- `Flush`
         cases f; cases q
-        rw [eval_idealAvail_flush]
-        dsimp only [availMidHandle, flushIdealState, mapIdealToMid]
-        simp only [eqToHom_refl, Category.id_comp, HProg.eval_pure, MonoidalCategory.tensorHom_def,
+        dsimp only [IdealAvailSys, availMidHandle]
+        rw [HProg.eval_pure, flushIdealAvail_eq]
+        dsimp only [flushIdealState, mapIdealToMid]
+        simp only [HProg.eval_pure, MonoidalCategory.tensorHom_def,
           whiskerLeft_sample_hom, comp_sample_hom, Bool.or_false, Bool.and_false]
         refine congrArg (ACLang.sample _) (funext fun θ =>
           congrArg (ACLang.sample _) (funext fun θ' => ?_))
-        rw [MonoidalCategory.whiskerLeft_comp, ← whisker_exchange_assoc]
-        refine congrArg ((𝟙_ QSys ◁ (λ_ (𝟙_ QSys)).hom) ≫ (writeQ () none ▷ 𝟙_ QSys) ≫
-          packQ Unit none ◁ writeP · (𝟙_ QSys)) ?_
+        refine congrArg ((writeQ () none ▷ 𝟙_ QSys) ≫ packQ Unit none ◁ writeP · (𝟙_ QSys)) ?_
         dsimp only [sn]
         simp only [Bool.and_comm])
 
 theorem obs_avail_ideal (D : AC.Distinguisher (AvailIface ℓ)) :
-    AC.obs (((KEY ℓ).comp (AC.Converter.parR (KEY.H ℓ).iface (release ℓ))).comp D) =
+    AC.obs (((KEY_ABORT (C := QSys) (Bits ℓ)).comp
+        (AC.Converter.parR (KeyH ℓ).iface (releaseKey (C := QSys) (Bits ℓ)))).comp D) =
       (AC.attach D ((AvailMid true n m k ℓ).res.restrict (availRel ℓ))).obs := by
-  rw [AC.obs_comp, AC.toRes_comp]
-  let hFuse : AC.Resource.Hom ((IdealAvailSys ℓ).res.restrict (availRel ℓ))
-      (AC.attach (AC.Converter.parR (KEY.H ℓ).iface (release ℓ)) (KEY ℓ).toRes) :=
-    (HSystem.besideRHom (release.hsys ℓ) (KEY.hsys ℓ)).comp
-      (AC.Resource.Hom.under _ (unsumIso (KEY.hsys ℓ).res).toHom)
+  rw [obs_idealAvail_eq ℓ D]
   let hSim := (idealAvailToMidHomOn n m k ℓ).restrict (availRel ℓ)
-  have h1 : (AC.attach D ((IdealAvailSys ℓ).res.restrict (availRel ℓ))).obs =
-      (AC.attach D (AC.attach (AC.Converter.parR (KEY.H ℓ).iface (release ℓ)) (KEY ℓ).toRes)).obs :=
-    (hFuse.under D).obs_eq
-  have h2 : (AC.attach D ((IdealAvailSys ℓ).res.restrict (availRel ℓ))).obs =
-      (AC.attach D ((AvailMid true n m k ℓ).res.restrict (availRel ℓ))).obs :=
-    (hSim.normalSelf.under D).obs_eq.symm.trans (hSim.normalHom.under D).obs_eq
-  exact h1.symm.trans h2
+  exact (hSim.normalSelf.under D).obs_eq.symm.trans (hSim.normalHom.under D).obs_eq
 
 end Bridge4c
 
 /-! ## Assembly: `post_available` -/
 
-/-- **Stage S4**: `post` constructs `KEY ℓ` with availability error at most `honestAbort n m k`. -/
+/-- **Stage S4**: `post` constructs `KEY_ABORT (Bits ℓ)` with availability error at most `honestAbort n m k`. -/
 theorem post_available (n m k ℓ t : ℕ) :
     AC.Available Set.univ
       (assumpRes n m k ℓ t)
       (post n m k ℓ t)
-      (KEY ℓ)
+      (KEY_ABORT (C := QSys) (Bits ℓ))
       (postBetaR n m k ℓ t)
-      (release ℓ)
+      (releaseKey (C := QSys) (Bits ℓ))
       (fun _ => honestAbort n m k) := by
   intro D _
   rw [AC.dist, obs_avail_real n m k ℓ t D, obs_avail_ideal n m k ℓ D,

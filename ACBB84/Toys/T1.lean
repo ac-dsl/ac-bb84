@@ -7,9 +7,10 @@ which Eve sees only that a qubit was sent, and can drop it. The key pads one qub
 one (a second `Send` is dropped), and Bob decrypts only what arrived.
 -/
 import ACLang
+import ACStd
 import ACQuantum
 
-open AcSpec ACLang ACQuantum ACQuantum.Qubit CategoryTheory MonoidalCategory
+open AcSpec ACLang ACStd ACQuantum ACQuantum.Qubit CategoryTheory MonoidalCategory
 
 noncomputable section
 
@@ -31,13 +32,6 @@ def pt (b : Bool) : 𝟙_ QSys ⟶ Q := AC.Register.point b
 
 /-- What Eve takes: a random bit if something was sent, an empty qubit if not. -/
 def fake (sent b : Bool) : 𝟙_ QSys ⟶ Q := if sent then pt b else qzero
-
-resource KEY2 where
-  -- Two uniform bits, drawn when the resource is prepared; Alice and Bob read them.
-  interface A : Read => Value (Bool × Bool)
-  interface B : Read => Value (Bool × Bool)
-  state k : Bool × Bool <-$ uniform (Bool × Bool)
-  rule read (i in {A, B}): on i.Read do reply i.Value k
 
 resource QCH where
   -- An insecure quantum channel, for one qubit: Alice puts it in, Bob takes it out; Eve can take it away.
@@ -104,7 +98,7 @@ resource SECQ where
     reply E.Seen f
 
 protocol qotp where
-  assumes key  : KEY2
+  assumes key  : KEY (Bool × Bool)
   assumes chan : QCH
   builds  sec  : SECQ
 
@@ -127,7 +121,7 @@ protocol qotp where
 blocking quietQ for E of QCH := skip
 blocking quietS for E of SECQ := skip
 
-claim qotp_secure : [ key : KEY2, chan : QCH ] -[ qotp, 0 ]-> sec : SECQ
+claim qotp_secure : [ key : KEY (Bool × Bool), chan : QCH ] -[ qotp, 0 ]-> sec : SECQ
 where
   simulator sim :=
     on out.chan.Take =>

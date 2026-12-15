@@ -13,7 +13,7 @@ equating `forwardM` on `QMEAS` with `forward ∘ zeta` on `idealSys` (`sim` on `
 -/
 import ACBB84.Proofs.Helpers
 
-open AcSpec ACLang ACQuantum ACQuantum.BB84 ACQuantum.QSys ACBB84.Proofs
+open AcSpec ACLang ACQuantum ACQuantum.BB84 ACQuantum.QSys ACQuantum.Route ACQKD ACBB84.Proofs
 open CategoryTheory MonoidalCategory Matrix Kronecker MatrixMap
 
 namespace ACBB84.QLayer

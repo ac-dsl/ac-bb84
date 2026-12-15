@@ -14,108 +14,16 @@ outputs Alice's key `aliceKey x θ π pa θ'` whenever `bobFinish` accepts):
 -/
 import ACBB84.Proofs.PostRun
 import ACQuantum.Switch
+import ACQKD.KeyConfirm
 
-open AcSpec ACLang ACQuantum ACQuantum.BB84 ACQuantum.QSys ACBB84.Proofs ACBB84.PostRun
+open AcSpec ACLang ACQuantum ACQuantum.BB84 ACQuantum.QSys ACQuantum.Route ACQKD
+  ACBB84.Proofs ACBB84.PostRun
 open CategoryTheory MonoidalCategory Matrix Kronecker MatrixMap
 open scoped ComplexOrder
 
 namespace ACBB84.PostCorrect
 
 noncomputable section
-
-/-! ## Generic `pinX` / `expectV` helpers for `HSystem` -/
-
-theorem pinX_eq_pinReg {X : Type} [Fintype X] [DecidableEq X] [Nonempty X] [CanHold QSys X] (Q : QSys) :
-    pinX X Q = pinReg (C := QSys) X Q := by
-  unfold pinX pinReg
-  refine congrArg (AC.Register.case (L := 𝟙_ QSys) (R := Q) (λ_ (AC.reg QSys X ⊗ Q)).inv) ?_
-  funext x
-  simp only [writeP]
-
-theorem hsys_pinX_init {I : QIface QSys} (R : HSystem (QIface.empty (C := QSys)) I)
-    [Fintype R.S] [DecidableEq R.S] [Nonempty R.S] :
-    letI := R.canS
-    R.initM ≫ pinX R.S R.Q = R.initM := by
-  let _ := R.canS
-  rw [pinX_eq_pinReg, R.initM_pin]
-
-theorem hsys_pinX_step {I : QIface QSys} (R : HSystem (QIface.empty (C := QSys)) I)
-    [Fintype R.S] [DecidableEq R.S] [Nonempty R.S] (j : I.Port) :
-    letI := R.canS
-    R.stepM j ≫ (I.iface.Out j ◁ pinX R.S R.Q) = (I.iface.In j ◁ pinX R.S R.Q) ≫ R.stepM j := by
-  let _ := R.canS
-  rw [pinX_eq_pinReg]
-  rw [R.pin_step j]
-  refine step_written_ext (C := QSys) (I.qIn j) R.Q _ _ _ ?_ ?_ ?_ ?_ fun q s => ?_
-  · rw [← Category.assoc, R.pin_in_step j]
-  · exact R.pin_in_step j
-  · rw [← Category.assoc, R.pin_step j]
-  · exact R.pin_step j
-  · rw [← Category.assoc, R.step_written j q s, HProg.eval_comp]
-    congr 1; funext r
-    rw [MonoidalCategory.tensorHom_def, Category.assoc, ← MonoidalCategory.whiskerLeft_comp,
-      writeP_pinReg, ← MonoidalCategory.tensorHom_def]
-
-theorem writeP_eq_atState {X : Type} [Finite X] [Nonempty X] [CanHold QSys X] (x : X) (Q : QSys) :
-    writeP (C := QSys) x Q = atState x Q := rfl
-
-theorem trace_blk_mm_writeP {X : Type} [Fintype X] [DecidableEq X] [Nonempty X] [CanHold QSys X]
-    {A B Q Q' : QSys} (f : A ⊗ Q ⟶ B ⊗ Q') (x y : X)
-    (M : Matrix (A ⊗ Q : QSys) (A ⊗ Q : QSys) ℂ) :
-    blk (A := B) (Q := Q') y (mm (f ≫ (B ◁ writeP x Q')) M) =
-      if y = x then mm f M else 0 := by
-  rw [mm_comp_apply, writeP_eq_atState, ← inject_eq_mm_atState]
-  by_cases h : y = x
-  · subst h; simp [blk_inject_self]
-  · simp [h, blk_inject_ne h]
-
-theorem expectV_mm_writeP {X : Type} [Fintype X] [DecidableEq X] [Nonempty X] [CanHold QSys X]
-    {A B Q Q' : QSys} (V : X → ℝ) (f : A ⊗ Q ⟶ B ⊗ Q') (x : X)
-    (M : Matrix (A ⊗ Q : QSys) (A ⊗ Q : QSys) ℂ) :
-    expectV V (mm (f ≫ (B ◁ writeP x Q')) M) = V x * M.trace.re := by
-  unfold expectV
-  have h1 : ∀ y : X,
-      V y * (blk (A := B) (Q := Q') y (mm (f ≫ (B ◁ writeP x Q')) M)).trace.re =
-        if y = x then V x * (mm f M).trace.re else 0 := fun y => by
-    rw [trace_blk_mm_writeP]
-    split_ifs with h
-    · subst h; rfl
-    · simp
-  simp_rw [h1]
-  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, (f : CPTPMap _ _ ℂ).TP M]
-
-theorem expectV_sample {X Y : Type} [Fintype X] [DecidableEq X] [Nonempty X] [CanHold QSys X]
-    [Fintype Y] [DecidableEq Y] [Nonempty Y] [CanHold QSys Y]
-    {A B Q Q' : QSys} (V : X → ℝ) (g : Y → (A ⊗ Q ⟶ B ⊗ (AC.reg QSys X ⊗ Q')))
-    (M : Matrix (A ⊗ Q : QSys) (A ⊗ Q : QSys) ℂ) :
-    expectV V (mm (ACLang.sample Y g) M) =
-      (Fintype.card Y : ℝ)⁻¹ * ∑ y : Y, expectV V (mm (g y) M) := by
-  unfold expectV
-  simp only [mm_sample, LinearMap.smul_apply, LinearMap.sum_apply, map_smul, map_sum,
-    Matrix.trace_smul, Matrix.trace_sum, smul_eq_mul]
-  have hinv : (invCard Y : ℂ) = (((Fintype.card Y : ℝ)⁻¹ : ℝ) : ℂ) := by
-    simp [invCard]
-  simp only [hinv, Complex.re_ofReal_mul, Complex.re_sum, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  have hring : ∀ x : X,
-      V x * ((Fintype.card Y : ℝ)⁻¹ * (blk (A := B) (Q := Q') x (mm (g y) M)).trace.re) =
-        (Fintype.card Y : ℝ)⁻¹ * (V x * (blk (A := B) (Q := Q') x (mm (g y) M)).trace.re) :=
-    fun x => by ring
-  simp_rw [hring]
-
-theorem expectV_add {X : Type} [Fintype X] [DecidableEq X] [Nonempty X] {A Q : QSys}
-    (V : X → ℝ) (M₁ M₂ : Matrix (A ⊗ (AC.reg QSys X ⊗ Q) : QSys) (A ⊗ (AC.reg QSys X ⊗ Q) : QSys) ℂ) :
-    expectV V (M₁ + M₂) = expectV V M₁ + expectV V M₂ := by
-  unfold expectV
-  simp only [map_add, Matrix.trace_add, Complex.add_re, mul_add, Finset.sum_add_distrib]
-
-theorem expectV_sum {X ι : Type} [Fintype X] [DecidableEq X] [Nonempty X] {A Q : QSys}
-    (V : X → ℝ) (s : Finset ι) (f : ι → Matrix (A ⊗ (AC.reg QSys X ⊗ Q) : QSys) (A ⊗ (AC.reg QSys X ⊗ Q) : QSys) ℂ) :
-    expectV V (∑ i ∈ s, f i) = ∑ i ∈ s, expectV V (f i) := by
-  unfold expectV
-  simp only [map_sum, Matrix.trace_sum, Complex.re_sum, Finset.mul_sum]
-  exact Finset.sum_comm
 
 /-- Evaluating a closed `HSystem`'s `stepM` at a fixed classical state `s` pushes `writeP s` inside
 the input `AC.Register.case`. -/

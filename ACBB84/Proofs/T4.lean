@@ -10,8 +10,9 @@ only on Alice's first `A.Get`. Using `ACQuantum.QSys.Budget.ofRelease`:
   real and ideal c-q states (`core₁`, `core₂`), whose distance is bounded by `LeftoverHash` + `hash_collisions`.
 -/
 import ACBB84.Toys.T4
+import ACQuantum.Route
 
-open ACLang ACQuantum ACQuantum.QSys CategoryTheory MonoidalCategory
+open ACLang ACQuantum ACQuantum.QSys ACQuantum.Route CategoryTheory MonoidalCategory
 open scoped Kronecker
 
 noncomputable section
@@ -32,58 +33,6 @@ abbrev look : (Pc n ℓ).Port := Sum.inr PA.E.Tag.Look
 private theorem tensorHom_comp_whiskerLeft {A B C D E : QSys} (f : A ⟶ B) (g : C ⟶ D) (h : D ⟶ E) :
     (f ⊗ₘ g) ≫ (B ◁ h) = f ⊗ₘ (g ≫ h) := by
   rw [← MonoidalCategory.id_tensorHom, tensorHom_comp_tensorHom, Category.comp_id]
-
-private theorem comp_sample_hom {X : Type} [Fintype X] [Nonempty X] [CanHold QSys X] {A B D : QSys}
-    (f : A ⟶ B) (g : X → (B ⟶ D)) :
-    f ≫ ACLang.sample X g = ACLang.sample X (fun x => f ≫ g x) := by
-  apply CPTPMap.ext
-  refine mm_ext fun i j => ?_
-  change mm (f ≫ ACLang.sample X g) (Matrix.single i j 1) =
-    mm (ACLang.sample X fun x => f ≫ g x) (Matrix.single i j 1)
-  rw [mm_comp, LinearMap.comp_apply, mm_sample, mm_sample, LinearMap.smul_apply, LinearMap.smul_apply,
-    LinearMap.sum_apply, LinearMap.sum_apply]
-  congr 1
-
-private theorem trace_eq_single {α : Type} {inst : Fintype α} (a : α) (ha : ∀ x : α, x = a)
-    (M : Matrix α α ℂ) : @Matrix.trace α ℂ inst _ M = M a a := by
-  change ∑ i ∈ @Finset.univ α inst, M.diag i = M a a
-  rw [Finset.sum_eq_single a (fun x _ hx => (hx (ha x)).elim) (fun h => absurd (@Finset.mem_univ α inst a) h)]
-  rfl
-
-/-- `AC.reg QSys Unit` is isomorphic to `𝟙_ QSys` via discard and `point ()`. -/
-private def regUnitIso : AC.reg QSys Unit ≅ 𝟙_ QSys where
-  hom := AC.Affine.discard (AC.reg QSys Unit)
-  inv := AC.Register.point (C := QSys) ()
-  hom_inv_id := by
-    apply CPTPMap.ext
-    refine mm_ext fun i j => ?_
-    cases i; cases j
-    change mm (AC.Affine.discard (AC.reg QSys Unit) ≫ AC.Register.point (C := QSys) ()) (Matrix.single () () 1) =
-      mm (𝟙 (AC.reg QSys Unit)) (Matrix.single () () 1)
-    rw [mm_id, mm_comp, LinearMap.comp_apply]
-    ext a b; cases a; cases b
-    simp only [MatrixMap.id, LinearMap.id_apply, Matrix.single_apply, and_self, ite_true]
-    have htr : (mm (AC.Affine.discard (AC.reg QSys Unit)) (Matrix.single () () (1 : ℂ))) PUnit.unit PUnit.unit = 1 := by
-      have h := (AC.Affine.discard (AC.reg QSys Unit) : CPTPMap (AC.reg QSys Unit) (𝟙_ QSys) ℂ).TP
-        (Matrix.single () () 1)
-      have h' : (mm (AC.Affine.discard (AC.reg QSys Unit)) (Matrix.single () () (1 : ℂ))).trace =
-          (Matrix.single () () (1 : ℂ) : Matrix (AC.reg QSys Unit) (AC.reg QSys Unit) ℂ).trace := h
-      rw [trace_eq_single (PUnit.unit : (𝟙_ QSys : QSys).carrier) (fun x => by cases x; rfl),
-        trace_eq_single (() : (AC.reg QSys Unit).carrier) (fun x => by cases x; rfl)] at h'
-      simpa [Matrix.single_apply] using h'
-    have hpt : (mm (AC.Register.point (C := QSys) ()) (Matrix.single PUnit.unit PUnit.unit (1 : ℂ))) () () = 1 := by
-      have h := (AC.Register.point (C := QSys) () : CPTPMap (𝟙_ QSys) (AC.reg QSys Unit) ℂ).TP
-        (Matrix.single PUnit.unit PUnit.unit 1)
-      have h' : (mm (AC.Register.point (C := QSys) ()) (Matrix.single PUnit.unit PUnit.unit (1 : ℂ))).trace =
-          (Matrix.single PUnit.unit PUnit.unit (1 : ℂ) : Matrix (𝟙_ QSys) (𝟙_ QSys) ℂ).trace := h
-      rw [trace_eq_single (() : (AC.reg QSys Unit).carrier) (fun x => by cases x; rfl),
-        trace_eq_single (PUnit.unit : (𝟙_ QSys : QSys).carrier) (fun x => by cases x; rfl)] at h'
-      simpa [Matrix.single_apply] using h'
-    have hmat : mm (AC.Affine.discard (AC.reg QSys Unit)) (Matrix.single () () (1 : ℂ)) =
-        Matrix.single PUnit.unit PUnit.unit (1 : ℂ) := by
-      ext ⟨⟩ ⟨⟩; simpa using htr
-    rw [hmat, hpt]
-  inv_hom_id := (AC.Affine.discard_unique _).trans (AC.Affine.discard_unique _).symm
 
 /-- Alice's `Get` release in `PA` and `PAU`: prepare `()` and run `A.Get`. -/
 def rel₁ : Sc n ℓ ⟶ (Pc n ℓ).Out (get n ℓ) ⊗ Sc n ℓ := writeP () (Sc n ℓ) ≫ step₁ n ℓ (get n ℓ)

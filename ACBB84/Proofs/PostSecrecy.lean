@@ -25,9 +25,10 @@ zero custom Lean axioms are used.
 import ACBB84.Proofs.PostEPR
 import ACBB84.Proofs.PostCorrect
 import ACQuantum.TL17
+import ACQKD.PrivacyAmp
 import Mathlib.Analysis.Complex.ExponentialBounds
 
-open AcSpec ACLang ACQuantum ACQuantum.BB84 ACQuantum.QSys ACBB84.Proofs ACBB84.PostRun
+open AcSpec ACLang ACQuantum ACQuantum.BB84 ACQuantum.QSys ACQKD ACBB84.Proofs ACBB84.PostRun
   ACBB84.PostEPR ACBB84.PostCorrect
 open CategoryTheory MonoidalCategory Matrix Kronecker MatrixMap
 open scoped ComplexOrder
@@ -83,74 +84,14 @@ private theorem kron_submatrix_id {A B R : Type} [Fintype A] [DecidableEq A]
   simp only [MatrixMap.id, LinearMap.id_apply, MatrixMap.submatrix, LinearMap.coe_mk,
     AddHom.coe_mk, Matrix.submatrix_apply, Matrix.kroneckerMap_apply, Matrix.single_apply]
 
-/-! ## Secrecy error terms and elementary inequalities -/
+/-! ## Secrecy error terms (re-exported from `ACQKD.PrivacyAmp`) and elementary inequalities -/
 
-/-- Privacy-amplification error term from TL17 Thm. 3 (`r = 0`). -/
-def epsPA (m ℓ t : ℕ) (ν : ℝ) : ℝ :=
-  (1 / 2 : ℝ) * √(((2 : ℝ) ^ ℓ) * ((2 : ℝ) ^ t) *
-    Real.exp (-(m * Real.log 2 - m * Real.binEntropy ν)))
-
-/-- Parameter-estimation error term from TL17 Thm. 3 (`δ = 0`). -/
-def epsPE (m k : ℕ) (ν : ℝ) : ℝ :=
-  Real.exp (-ν ^ 2 * m * k ^ 2 / ((m + k) * (k + 1)))
-
-theorem epsPA_nonneg (m ℓ t : ℕ) (ν : ℝ) : 0 ≤ epsPA m ℓ t ν := by
-  unfold epsPA; positivity
-
-theorem epsPE_nonneg (m k : ℕ) (ν : ℝ) : 0 ≤ epsPE m k ν := by
-  unfold epsPE; exact (Real.exp_pos _).le
-
-/-- For every `m, k : ℕ` and `0 < ν ≤ 1/2`, `2^{-k} ≤ epsPE m k ν`. -/
-theorem two_pow_neg_le_epsPE (m k : ℕ) {ν : ℝ} (hν0 : 0 < ν) (hν1 : ν ≤ 1 / 2) :
-    (2 : ℝ) ^ (-(k : ℤ)) ≤ epsPE m k ν := by
-  unfold epsPE
-  cases k with
-  | zero =>
-    simp
-  | succ k' =>
-    set K : ℕ := k' + 1
-    have hK_pos : (0 : ℝ) < K := by positivity
-    have hden_pos : (0 : ℝ) < ((m : ℝ) + K) * (K + 1) := by positivity
-    have h2 : (2 : ℝ) ^ (-(K : ℤ)) = Real.exp (-(K : ℝ) * Real.log 2) := by
-      rw [_root_.zpow_neg, zpow_natCast, ← Real.rpow_natCast, ← Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2),
-        Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
-      congr 1; ring
-    rw [h2]
-    apply Real.exp_le_exp.mpr
-    have hlog2 : (1 / 4 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
-    have hν2 : ν ^ 2 ≤ Real.log 2 := by
-      have : ν ^ 2 ≤ (1 / 2 : ℝ) ^ 2 := by nlinarith
-      linarith
-    have hfrac : (m : ℝ) * K ≤ ((m : ℝ) + K) * (K + 1) := by nlinarith
-    have hnum_le : ν ^ 2 * (m : ℝ) * (K : ℝ) ^ 2 ≤
-        ((K : ℝ) * Real.log 2) * (((m : ℝ) + K) * (K + 1)) := by
-      calc ν ^ 2 * (m : ℝ) * (K : ℝ) ^ 2
-          = (ν ^ 2 * K) * ((m : ℝ) * K) := by ring
-        _ ≤ (Real.log 2 * K) * (((m : ℝ) + K) * (K + 1)) := by
-            apply mul_le_mul
-            · exact mul_le_mul_of_nonneg_right hν2 hK_pos.le
-            · exact hfrac
-            · positivity
-            · exact mul_nonneg (by linarith) hK_pos.le
-        _ = ((K : ℝ) * Real.log 2) * (((m : ℝ) + K) * (K + 1)) := by ring
-    have hdiv : ν ^ 2 * (m : ℝ) * (K : ℝ) ^ 2 / (((m : ℝ) + K) * (K + 1)) ≤ (K : ℝ) * Real.log 2 :=
-      (div_le_iff₀ hden_pos).mpr hnum_le
-    have hneg : -ν ^ 2 * (m : ℝ) * (K : ℝ) ^ 2 / (((m : ℝ) + K) * (K + 1)) =
-        -(ν ^ 2 * (m : ℝ) * (K : ℝ) ^ 2 / (((m : ℝ) + K) * (K + 1))) := by ring
-    linarith
+export ACQKD (epsPA epsPE epsPA_nonneg epsPE_nonneg two_pow_neg_le_epsPE)
 
 /-- Combining Case A (`2√w_A`) and Case B (`w_B`) weights when `w_A + w_B ≤ 1`. -/
 theorem two_sqrt_add_le_two {a b : ℝ} (ha : 0 ≤ a) (hab : a + b ≤ 1) :
     2 * √a + b ≤ 2 := by
   nlinarith [sq_nonneg (1 - √a), Real.sq_sqrt ha]
-
-/-- `ACBB84.hash` satisfies `ACQuantum.Universal₂`. -/
-theorem hash_universal2 (m ℓ : ℕ) : ACQuantum.Universal₂ (hash (m := m) (k := ℓ)) := by
-  intro x x' hx
-  have h := ACBB84.hash_collisions (m := m) (k := ℓ) hx
-  have hcard : Fintype.card (Bits ℓ) = 2 ^ ℓ := card_bits_any ℓ
-  rw [hcard]
-  exact_mod_cast h
 
 /-! ## Sifting combinatorics and qubit splitting -/
 

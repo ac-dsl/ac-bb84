@@ -17,7 +17,7 @@ every port except `B.Start` when `ready && !measured` — the exact setup for
 -/
 import ACBB84.Proofs.PostRun
 
-open AcSpec ACLang ACQuantum ACQuantum.BB84 ACQuantum.QSys ACBB84.Proofs ACBB84.PostRun
+open AcSpec ACLang ACStd ACQuantum ACQuantum.BB84 ACQuantum.QSys ACBB84.Proofs ACBB84.PostRun
 open CategoryTheory MonoidalCategory Matrix Kronecker MatrixMap
 
 namespace ACBB84.PostEPR
@@ -735,10 +735,10 @@ local macro "epr_dsimp" : tactic =>
   `(tactic| dsimp only [EPRRunFull, RUN, runHandle, mapEPRFullH, eprMeasAQ, eprMeasBQ, eprDiscardAMeasBQ,
       eprResetQ, eprTakeQ, eprTakeLateQ, eprTakeVacQ, eprPutQ, eprPutDropQ, eprPassQ,
       QIface.qInObj, QIface.qOutObj, QIface.sum, QIface.ofCIface, qObj,
-      KEY.H, KEY.A, KEY.B, KEY.E, QMEAS.H, QMEAS.A, QMEAS.B, QMEAS.E,
-      AUTH.H, AUTH.A, AUTH.B, AUTH.E, AUTHR.H, AUTHR.A, AUTHR.B, AUTHR.E,
-      QMEAS.O, AUTH.O, AUTHR.O, KEY.O,
-      EPost, PostI, cod])
+      KeyH, KeyA, KeyB, KeyE, KEY_ABORT.H, KEY_ABORT.A, KEY_ABORT.B, KEY_ABORT.E,
+      QMEAS.H, QMEAS.A, QMEAS.B, QMEAS.E,
+      AUTH1.H, AUTH1.A, AUTH1.B, AUTH1.E, AUTH1_BA.H, AUTH1_BA.A, AUTH1_BA.B, AUTH1_BA.E,
+      QMEAS.O, EPost, PostI, cod])
 
 local macro "epr_route_u" : tactic =>
   `(tactic| ((try epr_dsimp); (try repeat rw [eqToHom_refl]); refine hom_ext_u_qq fun a₁ a₂ b₁ b₂ => ?_; qroute_simp; first | done | exact smul_comm _ _ _ | (repeat erw [eqToHom_refl]; qroute_simp; try exact smul_comm _ _ _)))

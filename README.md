@@ -13,45 +13,26 @@ open work (`AGENTS.md`, *Plan*).
 
 ## The example
 
-What is built, as a user of the key reads it (`ACBB84/Specs.lean`):
-
-```lean
-resource KEY (ℓ : ℕ) where
-  -- Each of Alice and Bob starts, then asks for the key. Whoever gets it gets the same key, drawn
-  -- uniformly at random, and Eve learns nothing about it. Eve decides, once for each of them,
-  -- whether they get it: she can always make key distribution fail, never make it lie.
-  interface A
-    Start => Started
-    Get => Key (Option (Bits ℓ))
-  interface B ...
-  interface E
-    Look => Seen (Bool × Bool × Bool × Bool)
-    ToAlice Bool => Done
-    ToBob Bool => Done
-  state key : Bits ℓ <-$ uniform (Bits ℓ)
-  ...
-```
-
-How, in two steps, as QKD is usually explained: a quantum layer (qubits prepared by Alice, measured
-by Bob, Eve holding them in between), then classical post-processing (sifting, testing,
-authentication, privacy amplification):
+What is built uses shared resources from [`ac-std`](../ac-std) (`KEY_ABORT`, `AUTH1`, `AUTH1_BA`,
+`SEC_ABORT`) and reusable QKD primitives from [`ac-qkd`](../ac-qkd) (`QCHAN`, hashing, sifting,
+privacy amplification):
 
 ```lean
 claim qlayer_secure : [ qc : QCHAN n ]  -[ qlayer, 0 ]->  qm : QMEAS n
 
 claim post_secure :
-  [ qm : QMEAS n, [ ab : AUTH (AliceMsg n m k ℓ t), [ ba : AUTHR (BobMsg n), vb : AUTHR Bool ] ] ]
-    -[ post, (ε) ]->  key : KEY ℓ
+  [ qm : QMEAS n, [ ab : AUTH1 (AliceMsg n m k ℓ t), [ ba : AUTH1_BA (BobMsg n), vb : AUTH1_BA Bool ] ] ]
+    -[ post, (ε) ]->  key : KEY_ABORT (Bits ℓ)
     available within (honestAbort n m k)
 
 protocol bb84 := qlayer_secure on qc ; post_secure
 
 claim bb84_secure :
-  [ qc : QCHAN n, [ ab : AUTH (AliceMsg n m k ℓ t), [ ba : AUTHR (BobMsg n), vb : AUTHR Bool ] ] ]
-    -[ bb84 ]->  key : KEY ℓ
+  [ qc : QCHAN n, [ ab : AUTH1 (AliceMsg n m k ℓ t), [ ba : AUTH1_BA (BobMsg n), vb : AUTH1_BA Bool ] ] ]
+    -[ bb84 ]->  key : KEY_ABORT (Bits ℓ)
 ```
 
-and the theorem (`ACBB84/Proofs/Post.lean`):
+and the headline theorems (`ACBB84/Proofs/Post.lean` and `ACBB84/Proofs/Compose.lean`):
 
 ```lean
 theorem bb84_secure_from_assumptions (n m k ℓ t : ℕ) {ν : ℝ} (hν0 : 0 < ν) (hν1 : ν ≤ 1 / 2)
@@ -59,38 +40,50 @@ theorem bb84_secure_from_assumptions (n m k ℓ t : ℕ) {ν : ℝ} (hν0 : 0 < 
     bb84_secure.statement n m k ℓ t (bb84Eps m k ℓ t ν)
 -- bb84Eps = 2^-t (authentication) + epsPA (privacy amplification) + 2·epsPE (parameter estimation)
 -- depends on axioms: [propext, Classical.choice, Quot.sound]
+
+-- Composing BB84 directly with ac-otp's model-generic `otp_abort` builds `ACStd.SEC_ABORT (Bits ℓ)`:
+theorem bb84_otp_secure_from_assumptions ...
+-- depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
 ## Where to read
 
 | | Files |
 |---|---|
-| **Specification** | [`ACBB84/Specs.lean`](ACBB84/Specs.lean): resources (`KEY` first), protocols, claims; no proofs. `ACBB84/Algorithms.lean`: sifting, testing, hashing, the three messages, as plain Lean |
+| **Specification** | [`ACBB84/Specs.lean`](ACBB84/Specs.lean): `QMEAS`, `qlayer`, `post`, `bb84`, built on `ACStd.{KEY_ABORT, AUTH1, AUTH1_BA}` and `ACQKD.QCHAN`. `ACBB84/Algorithms.lean`: BB84 message formats & correctness lemmas (re-exporting `ACQKD.{Hashing, Sifting}`) |
 | **What is assumed** | [`../ac-quantum/ACQuantum/Assumptions.lean`](../ac-quantum/ACQuantum/Assumptions.lean): `QIFacts`, `SamplingBound`, each stated as in TL17 |
-| **The headline proof** | [`ACBB84/Proofs/Post.lean`](ACBB84/Proofs/Post.lean): the chain of hybrids, each a file below |
+| **The headline proofs** | [`ACBB84/Proofs/Post.lean`](ACBB84/Proofs/Post.lean) (`bb84_secure_from_assumptions`) and [`ACBB84/Proofs/Compose.lean`](ACBB84/Proofs/Compose.lean) (`bb84_otp_secure_from_assumptions`: BB84 + `ACOtp.Lang.otp_abort` → `ACStd.SEC_ABORT`) |
 | quantum layer | `Proofs/QLayer.lean` (`qlayer_secure_holds`, error `0`) |
+| flat `ACStd` bridges | `Proofs/Helpers.lean`, `Proofs/KeyHsys.lean` (zero-overhead `HSystem` equivalents for `ACStd.{AUTH1, AUTH1_BA, KEY_ABORT}` and `releaseKey`) |
 | real world ↔ a run | `Proofs/PostRun.lean`, `Proofs/PostRunIdeal.lean` (error `0`) |
 | correctness | `Proofs/PostCorrect.lean` (`2^-t`: authentication of the raw key) |
 | to an entanglement-based run | `Proofs/PostEPR.lean` (error `0`) |
 | secrecy | `Proofs/PostSecrecy.lean` (`epsPA + 2·epsPE`, from the hypotheses, through TL17's bound in `ac-quantum`) |
 | availability | `Proofs/PostAvail.lean` (`post_available`: with nobody attacking, BB84 fails only if too few positions are sifted, `honestAbort`) |
-| **Toys** (warm-ups) | `Toys/T1.lean` quantum one-time pad (`qotp_secure` stated, still open); `T2` conjugate coding; `T3` intercept-and-resend; `T4` + `Proofs/T4.lean` privacy amplification from the leftover hash lemma |
+| **Toys** (warm-ups) | `Toys/T1.lean` quantum one-time pad on `ACStd.KEY (Bool × Bool)` (`qotp_secure` stated, still open); `T2` conjugate coding; `T3` intercept-and-resend; `T4` + `Proofs/T4.lean` privacy amplification from the leftover hash lemma |
 
 ## Building
 
 ```
-./build.sh        # diagnostics only
+./build.sh        # fetches Mathlib & Physlib caches on first run, shows only diagnostics
 ```
+
+If you run `lake build` directly or open the repository in an editor before building, run
+`lake exe cache get` first — `physlib` (via `ac-quantum`) imports `Mathlib` in full, so without the
+cache Lake will compile all of Mathlib from source.
 
 ## Where it sits
 
 ```
-ac-core  ←  ac-lang  ←  ac-classical  ←  ac-quantum
-                          ↑       ↑           ↑
-                       ac-otp  ac-schnorr   ac-bb84
+ac-core  ←  ac-lang  ←  ac-std  ←  ac-otp (model C)
+               ↑           ↑          ↑
+          ac-classical ────┴──── ac-schnorr
+               ↑                      ↑
+          ac-quantum ←─ ac-qkd ←── ac-bb84
 ```
-`ac-core` fixes the security model; `ac-lang` is the language; a model package gives the language its
-meaning (`ac-classical`: probability, `PMF`; `ac-quantum`: quantum channels, physlib); `ac-otp`,
+`ac-core` fixes the security model; `ac-lang` is the language; `ac-std` holds shared model-generic
+resources; a model package gives the language its meaning (`ac-classical`: probability, `PMF`;
+`ac-quantum`: quantum channels, physlib); `ac-qkd` holds reusable QKD building blocks; `ac-otp`,
 `ac-schnorr` and `ac-bb84` are worked examples. Each is its own repository; clone them side by side
 (the `path`s in `lakefile.toml`, and the shared `../ac-core/.lake/packages`).
 

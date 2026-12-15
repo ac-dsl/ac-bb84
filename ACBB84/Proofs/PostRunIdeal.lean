@@ -8,8 +8,10 @@ into one flat `HSystem` (`idealSys`), and proves exact simulation `idealSys ⟶ 
   world of `post_secure` and on `RUN .ideal`.
 -/
 import ACBB84.Proofs.PostRun
+import ACBB84.Proofs.KeyHsys
 
-open AcSpec ACLang ACQuantum ACQuantum.BB84 ACQuantum.QSys ACBB84.Proofs ACBB84.PostRun
+open AcSpec ACLang ACStd ACQKD ACQuantum ACQuantum.BB84 ACQuantum.QSys ACQuantum.Route
+open ACBB84.Proofs ACBB84.PostRun ACBB84.KeyHsys
 open CategoryTheory MonoidalCategory Matrix Kronecker MatrixMap
 
 namespace ACBB84.PostRunIdeal
@@ -44,206 +46,218 @@ private theorem interp_bind {I : QIface QSys} (R : HSystem (QIface.empty (C := Q
 /-- The honest assumed interface as `post_secure.sim` sees it (`A ⊕ᵢ B` per resource). -/
 abbrev SimHAssumpIface : AC.Interface QSys :=
   ((QMEAS.A n).iface ⊕ᵢ (QMEAS.B n).iface) ⊕ᵢ
-    (((AUTH.A (AliceMsg n m k ℓ t)).iface ⊕ᵢ (AUTH.B (AliceMsg n m k ℓ t)).iface) ⊕ᵢ
-      (((AUTHR.A (BobMsg n)).iface ⊕ᵢ (AUTHR.B (BobMsg n)).iface) ⊕ᵢ
-        ((AUTHR.A Bool).iface ⊕ᵢ (AUTHR.B Bool).iface)))
+    ((AUTH1.H (C := QSys) (AliceMsg n m k ℓ t)).iface ⊕ᵢ
+      ((AUTH1_BA.H (C := QSys) (BobMsg n)).iface ⊕ᵢ
+        (AUTH1_BA.H (C := QSys) Bool).iface))
+
+/-- The honest assumed `QIface` as `post_secure.sim.hsys` sees it. -/
+abbrev SimHAssumpQ : QIface QSys :=
+  ((QMEAS.A n).sum (QMEAS.B n)).sum
+    (((QIface.ofCIface (AUTH1.A (C := QSys) (AliceMsg n m k ℓ t))).sum
+        (QIface.ofCIface (AUTH1.B (C := QSys) (AliceMsg n m k ℓ t)))).sum
+      (((QIface.ofCIface (AUTH1_BA.A (C := QSys) (BobMsg n))).sum
+          (QIface.ofCIface (AUTH1_BA.B (C := QSys) (BobMsg n)))).sum
+        ((QIface.ofCIface (AUTH1_BA.A (C := QSys) Bool)).sum
+          (QIface.ofCIface (AUTH1_BA.B (C := QSys) Bool)))))
+
+/-- The adversarial output interface of `post_secure.sim`. -/
+abbrev SimEPostIface : AC.Interface QSys :=
+  (QMEAS.E n).iface ⊕ᵢ
+    ((AUTH1.E (C := QSys) (AliceMsg n m k ℓ t)).sum
+      ((AUTH1_BA.E (C := QSys) (BobMsg n)).sum (AUTH1_BA.E (C := QSys) Bool))).iface
 
 /-- Exact input relay into `post_secure.sim` (matching `claim post_secure`). -/
 abbrev mSimInRel :
-    AC.Relabel ((KEY.E ℓ).iface ⊕ᵢ (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))
-      ((KEY.E ℓ).iface ⊕ᵢ (SimHAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t)) :=
+    AC.Relabel ((KeyE ℓ).iface ⊕ᵢ (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))
+      ((KeyE ℓ).iface ⊕ᵢ (SimHAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t)) :=
   { f := id,
     hIn := fun j => by rcases j with e | (((a | b) | (a | b) | (a | b) | (a | b)) | (e | e | e | e)) <;> rfl,
     hOut := fun j => by rcases j with e | (((a | b) | (a | b) | (a | b) | (a | b)) | (e | e | e | e)) <;> rfl }
 
 /-- Exact output relay out of `post_secure.sim` (matching `claim post_secure`). -/
-abbrev mSimOutRel : AC.Relabel (EPostIface n m k ℓ t) (EPostIface n m k ℓ t) :=
+abbrev mSimOutRel : AC.Relabel (SimEPostIface n m k ℓ t) (EPostIface n m k ℓ t) :=
   { f := id,
     hIn := fun j => by rcases j with e | e | e | e <;> rfl,
     hOut := fun j => by rcases j with e | e | e | e <;> rfl }
 
 /-- Exact simulator converter in `post_secure.statement`. -/
-abbrev idealSimConv : AC.Converter (KEY.E ℓ).iface (EPostIface n m k ℓ t) :=
-  ((AC.Converter.relay (AC.Relabel.rightUnitorInv (KEY.E ℓ).iface)).comp
-    ((AC.Converter.parR (KEY.E ℓ).iface (assumpRes n m k ℓ t)).comp
+abbrev idealSimConv : AC.Converter (KeyE ℓ).iface (EPostIface n m k ℓ t) :=
+  ((AC.Converter.relay (AC.Relabel.rightUnitorInv (KeyE ℓ).iface)).comp
+    ((AC.Converter.parR (KeyE ℓ).iface (assumpRes n m k ℓ t)).comp
       ((AC.Converter.relay (mSimInRel n m k ℓ t)).comp
         (post_secure.sim n m k ℓ t)))).comp
     (AC.Converter.relay (mSimOutRel n m k ℓ t))
 
 private abbrev idealBaseRel :
-    QRelabel (((KEY.H ℓ).sum (KEY.E ℓ)).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t)))
-      ((KEY.H ℓ).sum ((KEY.E ℓ).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t)))) where
+    QRelabel (((KeyH ℓ).sum (KeyE ℓ)).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t)))
+      ((KeyH ℓ).sum ((KeyE ℓ).sum ((SimHAssumpQ n m k ℓ t).sum (EPost n m k ℓ t)))) where
   f | .inl h => .inl (.inl h)
     | .inr (.inl e) => .inl (.inr e)
-    | .inr (.inr p) => .inr p
-  hQ j := by rcases j with h | e | p <;> rfl
-  hqIn j := by rcases j with h | e | p <;> rfl
-  hA j := by rcases j with h | e | p <;> rfl
-  hqOut j := by rcases j with h | e | p <;> rfl
+    | .inr (.inr (.inl h)) => .inr (.inl h)
+    | .inr (.inr (.inr e)) => .inr (.inr e)
+  hQ j := by rcases j with h | e | (((a | b) | (a | b) | (a | b) | (a | b)) | (e | e | e | e)) <;> rfl
+  hqIn j := by rcases j with h | e | (((a | b) | (a | b) | (a | b) | (a | b)) | (e | e | e | e)) <;> rfl
+  hA j := by rcases j with h | e | (((a | b) | (a | b) | (a | b) | (a | b)) | (e | e | e | e)) <;> rfl
+  hqOut j := by rcases j with h | e | (((a | b) | (a | b) | (a | b) | (a | b)) | (e | e | e | e)) <;> rfl
 
-/-- `KEY ℓ` side by side with `assumpSys`, grouped as `KEY.H ⊕ (KEY.E ⊕ (HAssump ⊕ EPost))`. -/
+/-- `KEY_ABORT (Bits ℓ)` side by side with `assumpSys`, grouped as `KEY.H ⊕ (KEY.E ⊕ (SimHAssumpQ ⊕ EPost))`. -/
 abbrev idealBase : HSystem (QIface.empty (C := QSys))
-    ((KEY.H ℓ).sum ((KEY.E ℓ).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t)))) :=
-  (HSystem.par (KEY.hsys ℓ) (assumpSys n m k ℓ t)).relabel (idealBaseRel n m k ℓ t)
+    ((KeyH ℓ).sum ((KeyE ℓ).sum ((SimHAssumpQ n m k ℓ t).sum (EPost n m k ℓ t)))) :=
+  (HSystem.par (keyAbortFlatHsys (Bits ℓ)) (assumpSys n m k ℓ t)).relabel (idealBaseRel n m k ℓ t)
 
 /-- The ideal world fused: `post_secure.sim` attached to `idealBase`'s right face. -/
 abbrev idealSys : HSystem (QIface.empty (C := QSys)) (PostI n m k ℓ t) :=
   HSystem.besideR (post_secure.sim.hsys n m k ℓ t) (idealBase n m k ℓ t)
 
-private def keyUnsumHom :
-    AC.Resource.Hom
-      ((KEY.hsys ℓ).res.restrict (sumFlatRel (AC.Relabel.id (KEY.H ℓ).iface) (AC.Relabel.id (KEY.E ℓ).iface)))
-      (KEY ℓ).toRes :=
-  ((AC.restrictCongrIso _ (QIface.sumRelabel (KEY.H ℓ) (KEY.E ℓ))
-    (fun j => by rcases j with h | e <;> rfl) (KEY.hsys ℓ).res).trans
-    (unsumIso (KEY.hsys ℓ).res)).toHom
-
-private abbrev idealZpar : AC.Resource (((KEY.H ℓ).iface ⊕ᵢ (KEY.E ℓ).iface) ⊕ᵢ (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t)) :=
-  AC.Resource.par (KEY ℓ).toRes (assumpRes n m k ℓ t).toRes
+private abbrev idealZpar : AC.Resource (((KeyH ℓ).iface ⊕ᵢ (KeyE ℓ).iface) ⊕ᵢ (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t)) :=
+  AC.Resource.par (KEY_ABORT (C := QSys) (Bits ℓ)).toRes (assumpRes n m k ℓ t).toRes
 
 private abbrev idealZassoc :
-    AC.Resource ((KEY.H ℓ).iface ⊕ᵢ ((KEY.E ℓ).iface ⊕ᵢ (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))) :=
+    AC.Resource ((KeyH ℓ).iface ⊕ᵢ ((KeyE ℓ).iface ⊕ᵢ (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))) :=
   (idealZpar n m k ℓ t).restrict
-    (AC.Relabel.assoc (KEY.H ℓ).iface (KEY.E ℓ).iface (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))
+    (AC.Relabel.assoc (KeyH ℓ).iface (KeyE ℓ).iface (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))
 
 private def mSimInFlat :
-    AC.Relabel ((KEY.E ℓ).iface ⊕ᵢ (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))
-      ((KEY.E ℓ).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t))).iface :=
+    AC.Relabel ((KeyE ℓ).iface ⊕ᵢ (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))
+      ((KeyE ℓ).sum ((SimHAssumpQ n m k ℓ t).sum (EPost n m k ℓ t))).iface :=
   { f := fun
       | .inl e => .inl e
       | .inr (.inl h) => .inr (.inl ((hAssumpRel n m k ℓ t).f h))
       | .inr (.inr e) => .inr (.inr ((ePostRel n m k ℓ t).f e)),
-    hIn := fun j => by rcases j with e | ((h | h | h | h) | (e | e | e | e)) <;> rfl,
-    hOut := fun j => by rcases j with e | ((h | h | h | h) | (e | e | e | e)) <;> rfl }
+    hIn := fun j => by rcases j with e | (((a | b) | (a | b) | (a | b) | (a | b)) | (e | e | e | e)) <;> rfl,
+    hOut := fun j => by rcases j with e | (((a | b) | (a | b) | (a | b) | (a | b)) | (e | e | e | e)) <;> rfl }
 
 private def idealBaseHom :
     AC.Resource.Hom
       ((idealBase n m k ℓ t).res.restrict
-        (QIface.sumRelabel (KEY.H ℓ) ((KEY.E ℓ).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t)))))
-      ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (mSimInFlat n m k ℓ t))) := by
+        (QIface.sumRelabel (KeyH ℓ) ((KeyE ℓ).sum ((SimHAssumpQ n m k ℓ t).sum (EPost n m k ℓ t)))))
+      ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimInFlat n m k ℓ t))) := by
   let mAssump := sumFlatRel (hAssumpRel n m k ℓ t) (ePostRel n m k ℓ t)
-  let mKey := sumFlatRel (AC.Relabel.id (KEY.H ℓ).iface) (AC.Relabel.id (KEY.E ℓ).iface)
+  let mKey := sumFlatRel (AC.Relabel.id (KeyH ℓ).iface) (AC.Relabel.id (KeyE ℓ).iface)
   let hPar : AC.Resource.Hom
-      (((HSystem.par (KEY.hsys ℓ) (assumpSys n m k ℓ t)).res.restrict
-          (QIface.sumRelabel ((KEY.H ℓ).sum (KEY.E ℓ)) ((HAssump n m k ℓ t).sum (EPost n m k ℓ t)))).restrict
+      (((HSystem.par (keyAbortFlatHsys (Bits ℓ)) (assumpSys n m k ℓ t)).res.restrict
+          (QIface.sumRelabel ((KeyH ℓ).sum (KeyE ℓ)) ((HAssump n m k ℓ t).sum (EPost n m k ℓ t)))).restrict
         (AC.Relabel.sum mKey mAssump))
       (idealZpar n m k ℓ t) :=
-    ((HSystem.parHom (KEY.hsys ℓ) (assumpSys n m k ℓ t)).restrict _).comp
-      ((parRestrictIso (KEY.hsys ℓ).res (assumpSys n m k ℓ t).res mKey mAssump).toHom.comp
-        ((AC.Resource.Hom.parL (keyUnsumHom ℓ) _).comp
+    ((HSystem.parHom (keyAbortFlatHsys (Bits ℓ)) (assumpSys n m k ℓ t)).restrict _).comp
+      ((parRestrictIso (keyAbortFlatHsys (Bits ℓ)).res (assumpSys n m k ℓ t).res mKey mAssump).toHom.comp
+        ((AC.Resource.Hom.parL (keyAbortFlatHsysHom (Bits ℓ)) _).comp
           (AC.Resource.Hom.parR _ (assumpFusedHom n m k ℓ t))))
-  let P := (HSystem.par (KEY.hsys ℓ) (assumpSys n m k ℓ t)).res
-  let r0 := QIface.sumRelabel ((KEY.H ℓ).sum (KEY.E ℓ)) ((HAssump n m k ℓ t).sum (EPost n m k ℓ t))
+  let P := (HSystem.par (keyAbortFlatHsys (Bits ℓ)) (assumpSys n m k ℓ t)).res
+  let r0 := QIface.sumRelabel ((KeyH ℓ).sum (KeyE ℓ)) ((HAssump n m k ℓ t).sum (EPost n m k ℓ t))
   let r1 := AC.Relabel.sum mKey mAssump
-  let r2 := (AC.Relabel.assoc (KEY.H ℓ).iface (KEY.E ℓ).iface (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t)).comp
-      (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (mSimInFlat n m k ℓ t))
+  let r2 := (AC.Relabel.assoc (KeyH ℓ).iface (KeyE ℓ).iface (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t)).comp
+      (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimInFlat n m k ℓ t))
   let rSrc := (idealBaseRel n m k ℓ t).toRelabel.comp
-      (QIface.sumRelabel (KEY.H ℓ) ((KEY.E ℓ).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t))))
+      (QIface.sumRelabel (KeyH ℓ) ((KeyE ℓ).sum ((SimHAssumpQ n m k ℓ t).sum (EPost n m k ℓ t))))
   let rTarget := r0.comp (r1.comp r2)
-  let h1a := (HSystem.relabelIso (HSystem.par (KEY.hsys ℓ) (assumpSys n m k ℓ t)) (idealBaseRel n m k ℓ t)).restrict
-      (QIface.sumRelabel (KEY.H ℓ) ((KEY.E ℓ).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t))))
+  let h1a := (HSystem.relabelIso (HSystem.par (keyAbortFlatHsys (Bits ℓ)) (assumpSys n m k ℓ t)) (idealBaseRel n m k ℓ t)).restrict
+      (QIface.sumRelabel (KeyH ℓ) ((KeyE ℓ).sum ((SimHAssumpQ n m k ℓ t).sum (EPost n m k ℓ t))))
   let h1b := AC.restrictRestrictIso (idealBaseRel n m k ℓ t).toRelabel
-      (QIface.sumRelabel (KEY.H ℓ) ((KEY.E ℓ).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t)))) P
+      (QIface.sumRelabel (KeyH ℓ) ((KeyE ℓ).sum ((SimHAssumpQ n m k ℓ t).sum (EPost n m k ℓ t)))) P
   let h1c := AC.restrictCongrIso rSrc rTarget
-      (fun j => by rcases j with h | (e | ((a | a | a | a) | (e | e | e | e))) <;> rfl) P
+      (fun j => by rcases j with h | (e | (((a | b) | (a | b) | (a | b) | (a | b)) | (e | e | e | e))) <;> rfl) P
   let h1d := (AC.restrictRestrictIso r0 (r1.comp r2) P).symm
   let h1e := (AC.restrictRestrictIso r1 r2 (P.restrict r0)).symm
   let h1 := h1a.trans (h1b.trans (h1c.trans (h1d.trans h1e)))
   let h2 := AC.restrictRestrictIso
-      (AC.Relabel.assoc (KEY.H ℓ).iface (KEY.E ℓ).iface (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))
-      (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (mSimInFlat n m k ℓ t)) (idealZpar n m k ℓ t)
+      (AC.Relabel.assoc (KeyH ℓ).iface (KeyE ℓ).iface (HAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))
+      (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimInFlat n m k ℓ t)) (idealZpar n m k ℓ t)
   exact h1.toHom.comp ((hPar.restrict r2).comp h2.symm.toHom)
 
 private def idealSimAttachHom :
     AC.Resource.Hom
       ((idealSys n m k ℓ t).res.restrict (postRel n m k ℓ t))
-      (AC.attach (AC.Converter.parR (KEY.H ℓ).iface (post_secure.sim n m k ℓ t))
-        ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (mSimInRel n m k ℓ t)))) := by
+      ((AC.attach (AC.Converter.parR (KeyH ℓ).iface (post_secure.sim n m k ℓ t))
+        ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimInRel n m k ℓ t)))).restrict
+          (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimOutRel n m k ℓ t))) := by
   let h1a : AC.Resource.Hom
       ((idealSys n m k ℓ t).res.restrict (postRel n m k ℓ t))
-      ((AC.attach (AC.Converter.parR (KEY.H ℓ).iface (post_secure.sim.hsys n m k ℓ t).conv)
-          ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (mSimInFlat n m k ℓ t)))).restrict
-        (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (ePostRel n m k ℓ t))) :=
-    ((AC.restrictRestrictIso (QIface.sumRelabel (KEY.H ℓ) (EPost n m k ℓ t))
-        (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (ePostRel n m k ℓ t))
+      ((AC.attach (AC.Converter.parR (KeyH ℓ).iface (post_secure.sim.hsys n m k ℓ t).conv)
+          ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimInFlat n m k ℓ t)))).restrict
+        (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (ePostRel n m k ℓ t))) :=
+    ((AC.restrictRestrictIso (QIface.sumRelabel (KeyH ℓ) (EPost n m k ℓ t))
+        (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (ePostRel n m k ℓ t))
         (idealSys n m k ℓ t).res).symm.toHom).comp
       (((HSystem.besideRHom (post_secure.sim.hsys n m k ℓ t) (idealBase n m k ℓ t)).comp
         (AC.Resource.Hom.under _ (idealBaseHom n m k ℓ t))).restrict _)
-  let mSimI_raw : AC.Relabel ((KEY.E ℓ).iface ⊕ᵢ (SimHAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))
-      ((KEY.E ℓ).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t))).iface :=
+  let mSimI_raw : AC.Relabel ((KeyE ℓ).iface ⊕ᵢ (SimHAssumpIface n m k ℓ t ⊕ᵢ EPostIface n m k ℓ t))
+      ((KeyE ℓ).sum ((SimHAssumpQ n m k ℓ t).sum (EPost n m k ℓ t))).iface :=
     { f := id, hIn := by ports_rfl, hOut := by ports_rfl }
-  let mSimO_raw : AC.Relabel (EPost n m k ℓ t).iface (EPostIface n m k ℓ t) :=
+  let mSimO_raw : AC.Relabel (EPost n m k ℓ t).iface (SimEPostIface n m k ℓ t) :=
     { f := id, hIn := by ports_rfl, hOut := by ports_rfl }
   have hsim : post_secure.sim n m k ℓ t = (post_secure.sim.hsys n m k ℓ t).convOn mSimI_raw mSimO_raw := rfl
-  let Z1 := (idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (mSimInRel n m k ℓ t))
+  let Z1 := (idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimInRel n m k ℓ t))
   let hZ : AC.Resource.Iso
-      ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (mSimInFlat n m k ℓ t)))
-      (Z1.restrict (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) mSimI_raw)) :=
+      ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimInFlat n m k ℓ t)))
+      (Z1.restrict (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) mSimI_raw)) :=
     (AC.restrictCongrIso _
-        ((AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (mSimInRel n m k ℓ t)).comp
-          (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) mSimI_raw))
-        (fun j => by rcases j with h | (e | ((a | a | a | a) | (e | e | e | e))) <;> rfl) _).trans
+        ((AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimInRel n m k ℓ t)).comp
+          (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) mSimI_raw))
+        (fun j => by rcases j with h | (e | (((a | b) | (a | b) | (a | b) | (a | b)) | (e | e | e | e))) <;> rfl) _).trans
       (AC.restrictRestrictIso _ _ _).symm
   let h1b : AC.Resource.Iso
-      ((AC.attach (AC.Converter.parR (KEY.H ℓ).iface (post_secure.sim.hsys n m k ℓ t).conv)
-          ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (mSimInFlat n m k ℓ t)))).restrict
-        (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (ePostRel n m k ℓ t)))
-      (AC.attach (AC.Converter.parR (KEY.H ℓ).iface (post_secure.sim n m k ℓ t)) Z1) :=
-    ((AC.restrictCongrIso (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (ePostRel n m k ℓ t))
-        (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) mSimO_raw)
+      ((AC.attach (AC.Converter.parR (KeyH ℓ).iface (post_secure.sim.hsys n m k ℓ t).conv)
+          ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimInFlat n m k ℓ t)))).restrict
+        (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (ePostRel n m k ℓ t)))
+      ((AC.attach (AC.Converter.parR (KeyH ℓ).iface (post_secure.sim n m k ℓ t)) Z1).restrict
+        (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimOutRel n m k ℓ t))) :=
+    ((AC.restrictCongrIso (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (ePostRel n m k ℓ t))
+        ((AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) mSimO_raw).comp
+          (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimOutRel n m k ℓ t)))
         (fun j => by rcases j with h | (e | e | e | e) <;> rfl) _).trans
-      ((AC.Resource.Iso.under _ hZ).restrict _)).trans
-      (hsim ▸ (convOn_parR_iso (post_secure.sim.hsys n m k ℓ t) mSimI_raw mSimO_raw Z1).symm)
+      ((AC.restrictRestrictIso _ _ _).symm.trans
+        ((((AC.Resource.Iso.under _ hZ).restrict _).trans
+          (hsim ▸ (convOn_parR_iso (post_secure.sim.hsys n m k ℓ t) mSimI_raw mSimO_raw Z1).symm)).restrict _)))
   exact h1a.comp h1b.toHom
 
-/-- Bridge from `idealSys` to `AC.attach (parR KEY.H idealSimConv) (KEY ℓ).toRes`. -/
+/-- Bridge from `idealSys` to `AC.attach (parR KEY.H idealSimConv) (KEY_ABORT (C := QSys) (Bits ℓ)).toRes`. -/
 def idealFusedHom :
     AC.Resource.Hom ((idealSys n m k ℓ t).res.restrict (postRel n m k ℓ t))
-      (AC.attach (AC.Converter.parR (KEY.H ℓ).iface (idealSimConv n m k ℓ t)) (KEY ℓ).toRes) := by
-  let Zkey := (KEY ℓ).toRes
-  let ZkeyR := Zkey.restrict (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (AC.Relabel.rightUnitorInv (KEY.E ℓ).iface))
+      (AC.attach (AC.Converter.parR (KeyH ℓ).iface (idealSimConv n m k ℓ t)) (KEY_ABORT (C := QSys) (Bits ℓ)).toRes) := by
+  let Zkey := (KEY_ABORT (C := QSys) (Bits ℓ)).toRes
+  let ZkeyR := Zkey.restrict (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (AC.Relabel.rightUnitorInv (KeyE ℓ).iface))
   let hRight : AC.Resource.Iso (idealZassoc n m k ℓ t)
-      (AC.attach (AC.Converter.parR (KEY.H ℓ).iface (AC.Converter.parR (KEY.E ℓ).iface (assumpRes n m k ℓ t))) ZkeyR) := by
-    let h1 := AC.parRParRIso (assumpRes n m k ℓ t) (KEY.H ℓ).iface (KEY.E ℓ).iface ZkeyR
-    let h2 := AC.parRIso (ZkeyR.restrict (AC.Relabel.assocInv (KEY.H ℓ).iface (KEY.E ℓ).iface _))
+      (AC.attach (AC.Converter.parR (KeyH ℓ).iface (AC.Converter.parR (KeyE ℓ).iface (assumpRes n m k ℓ t))) ZkeyR) := by
+    let h1 := AC.parRParRIso (assumpRes n m k ℓ t) (KeyH ℓ).iface (KeyE ℓ).iface ZkeyR
+    let h2 := AC.parRIso (ZkeyR.restrict (AC.Relabel.assocInv (KeyH ℓ).iface (KeyE ℓ).iface _))
       (assumpRes n m k ℓ t)
     let hL : AC.Resource.Iso
-        ((ZkeyR.restrict (AC.Relabel.assocInv (KEY.H ℓ).iface (KEY.E ℓ).iface _)).restrictL) Zkey :=
+        ((ZkeyR.restrict (AC.Relabel.assocInv (KeyH ℓ).iface (KeyE ℓ).iface _)).restrictL) Zkey :=
       (AC.restrictLIso _).trans
         ((AC.restrictRestrictIso _ _ _).trans
           ((AC.restrictRestrictIso _ _ _).trans
             (AC.restrictIdIso _ (fun j => by rcases j with h | e <;> rfl) Zkey)))
     exact (h1.trans ((h2.trans (hL.parL (assumpRes n m k ℓ t).toRes)).restrict _)).symm
-  let Zpar := AC.attach (AC.Converter.parR (KEY.H ℓ).iface (AC.Converter.parR (KEY.E ℓ).iface (assumpRes n m k ℓ t))) ZkeyR
+  let Zpar := AC.attach (AC.Converter.parR (KeyH ℓ).iface (AC.Converter.parR (KeyE ℓ).iface (assumpRes n m k ℓ t))) ZkeyR
   let hSimInIso : AC.Resource.Iso
-      ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (mSimInRel n m k ℓ t)))
-      (AC.attach (AC.Converter.parR (KEY.H ℓ).iface (AC.Converter.relay (mSimInRel n m k ℓ t))) Zpar) :=
-    (hRight.restrict _).trans (AC.relayParRIso (mSimInRel n m k ℓ t) (KEY.H ℓ).iface Zpar).symm
-  let h2 := (idealSimAttachHom n m k ℓ t).comp (AC.Resource.Iso.under _ hSimInIso).toHom
-  let h3 := (AC.compParRIso (AC.Converter.relay (mSimInRel n m k ℓ t)) (post_secure.sim n m k ℓ t) (KEY.H ℓ).iface Zpar).symm
-  let h4 := (AC.compParRIso (AC.Converter.parR (KEY.E ℓ).iface (assumpRes n m k ℓ t))
-    ((AC.Converter.relay (mSimInRel n m k ℓ t)).comp (post_secure.sim n m k ℓ t)) (KEY.H ℓ).iface ZkeyR).symm
-  let h5 := (AC.relayParRIso (AC.Relabel.rightUnitorInv (KEY.E ℓ).iface) (KEY.H ℓ).iface Zkey).symm
-  let Cinner := (AC.Converter.relay (AC.Relabel.rightUnitorInv (KEY.E ℓ).iface)).comp
-    ((AC.Converter.parR (KEY.E ℓ).iface (assumpRes n m k ℓ t)).comp
+      ((idealZassoc n m k ℓ t).restrict (AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimInRel n m k ℓ t)))
+      (AC.attach (AC.Converter.parR (KeyH ℓ).iface (AC.Converter.relay (mSimInRel n m k ℓ t))) Zpar) :=
+    (hRight.restrict _).trans (AC.relayParRIso (mSimInRel n m k ℓ t) (KeyH ℓ).iface Zpar).symm
+  let rOut := AC.Relabel.sum (AC.Relabel.id (KeyH ℓ).iface) (mSimOutRel n m k ℓ t)
+  let h2 := (idealSimAttachHom n m k ℓ t).comp ((AC.Resource.Iso.under _ hSimInIso).restrict rOut).toHom
+  let h3 := ((AC.compParRIso (AC.Converter.relay (mSimInRel n m k ℓ t)) (post_secure.sim n m k ℓ t) (KeyH ℓ).iface Zpar).symm).restrict rOut
+  let h4 := ((AC.compParRIso (AC.Converter.parR (KeyE ℓ).iface (assumpRes n m k ℓ t))
+    ((AC.Converter.relay (mSimInRel n m k ℓ t)).comp (post_secure.sim n m k ℓ t)) (KeyH ℓ).iface ZkeyR).symm).restrict rOut
+  let h5 := (AC.relayParRIso (AC.Relabel.rightUnitorInv (KeyE ℓ).iface) (KeyH ℓ).iface Zkey).symm
+  let Cinner := (AC.Converter.relay (AC.Relabel.rightUnitorInv (KeyE ℓ).iface)).comp
+    ((AC.Converter.parR (KeyE ℓ).iface (assumpRes n m k ℓ t)).comp
       ((AC.Converter.relay (mSimInRel n m k ℓ t)).comp (post_secure.sim n m k ℓ t)))
-  let h6 := (AC.compParRIso (AC.Converter.relay (AC.Relabel.rightUnitorInv (KEY.E ℓ).iface))
-    ((AC.Converter.parR (KEY.E ℓ).iface (assumpRes n m k ℓ t)).comp
-      ((AC.Converter.relay (mSimInRel n m k ℓ t)).comp (post_secure.sim n m k ℓ t))) (KEY.H ℓ).iface Zkey).symm
-  let Zinner := AC.attach (AC.Converter.parR (KEY.H ℓ).iface Cinner) Zkey
-  let h7 := (AC.restrictIdIso (AC.Relabel.sum (AC.Relabel.id (KEY.H ℓ).iface) (mSimOutRel n m k ℓ t))
-    (fun j => by rcases j with h | (e | e | e | e) <;> rfl) Zinner).symm.trans
-    ((AC.relayParRIso (mSimOutRel n m k ℓ t) (KEY.H ℓ).iface Zinner).symm.trans
-      (AC.compParRIso Cinner (AC.Converter.relay (mSimOutRel n m k ℓ t)) (KEY.H ℓ).iface Zkey).symm)
-  exact h2.comp (h3.toHom.comp (h4.toHom.comp ((AC.Resource.Iso.under _ h5).toHom.comp
+  let h6 := ((AC.compParRIso (AC.Converter.relay (AC.Relabel.rightUnitorInv (KeyE ℓ).iface))
+    ((AC.Converter.parR (KeyE ℓ).iface (assumpRes n m k ℓ t)).comp
+      ((AC.Converter.relay (mSimInRel n m k ℓ t)).comp (post_secure.sim n m k ℓ t))) (KeyH ℓ).iface Zkey).symm).restrict rOut
+  let Zinner := AC.attach (AC.Converter.parR (KeyH ℓ).iface Cinner) Zkey
+  let h7 := (AC.relayParRIso (mSimOutRel n m k ℓ t) (KeyH ℓ).iface Zinner).symm.trans
+      (AC.compParRIso Cinner (AC.Converter.relay (mSimOutRel n m k ℓ t)) (KeyH ℓ).iface Zkey).symm
+  exact h2.comp (h3.toHom.comp (h4.toHom.comp (((AC.Resource.Iso.under _ h5).restrict rOut).toHom.comp
     (h6.toHom.comp h7.toHom))))
 
 /-! ## Reachability normaliser `normIdeal`, `mapIdealH`, and routing helpers -/
 
 /-- Plain tuple alias for `(idealBase n m k ℓ t).S` (avoids unfolding `HSystem.par`/`relabel` in `whnf`). -/
 abbrev IdealBaseState (n m k ℓ t : ℕ) :=
-  (((AUTHR.State Bool × AUTHR.State (BobMsg n)) × AUTH.State (AliceMsg n m k ℓ t)) × QMEAS.State n) ×
-    KEY.State ℓ
+  ((((Option Bool × Bool) × (Option (BobMsg n) × Bool)) × (Option (AliceMsg n m k ℓ t) × Bool)) × QMEAS.State n) ×
+    KeyAbortState (Bits ℓ)
 
 /-- Plain tuple alias for `IdealState n m k ℓ t` (avoids unfolding `post_secure.sim.hsys` in `whnf`). -/
 abbrev IdealState (n m k ℓ t : ℕ) :=
@@ -279,9 +293,9 @@ def normIdeal (s : IdealState n m k ℓ t) : IdealState n m k ℓ t :=
   let msg := aliceMsg sim.x sim.θ sim.π sim.pa sim.au sim.θ'
   let pass := (bobFinish (ℓ := ℓ) sim.y sim.θ' msg).1
   ( { sim with measured, baDone, answered, abDone, judged, toAlice, toBob },
-    ( ( ( ⟨if judged then some pass else none, toAlice⟩,
-          ⟨if measured then some sim.θ' else none, baDone⟩ ),
-        ⟨if answered then some msg else none, abDone⟩ ),
+    ( ( ( (if judged then some pass else none, toAlice),
+          (if measured then some sim.θ' else none, baDone) ),
+        (if answered then some msg else none, abDone) ),
       ⟨if sim.aliceSent then some (sim.x, sim.θ) else none, qm.taken, qm.ready, measured⟩ ),
     { key with
         startedA, startedB,
@@ -333,13 +347,13 @@ def mapIdealH (s : IdealState n m k ℓ t) :
 local macro "ideal_dsimp" : tactic =>
   `(tactic| dsimp only [RUN, runHandle, idealSys, idealBase, assumpSys, abBaVbSys, baVbSys,
       HSystem.besideR, HSystem.besideL, HSystem.relabel, HSystem.par,
-      QMEAS.hsys, AUTH.hsys, AUTHR.hsys, KEY.hsys, post_secure.sim.hsys,
+      QMEAS.hsys, auth1Hsys, auth1BAHsys, keyAbortFlatHsys, post_secure.sim.hsys,
       idealBaseRel, qMid, mapIdealQ, unmapIdealQ, IdealQ, IdealBaseQ,
-      QMEAS.QState, AUTH.QState, AUTHR.QState, KEY.QState, post_secure.sim.QState,
-      QMEAS.O, AUTH.O, AUTHR.O, KEY.O,
+      QMEAS.QState, post_secure.sim.QState,
+      QMEAS.O, SimHAssumpQ,
       QIface.qInObj, QIface.qOutObj, QIface.sum, QIface.ofCIface, qObj,
-      KEY.H, KEY.A, KEY.B, KEY.E, QMEAS.H, QMEAS.A, QMEAS.B, QMEAS.E,
-      AUTH.H, AUTH.A, AUTH.B, AUTH.E, AUTHR.H, AUTHR.A, AUTHR.B, AUTHR.E,
+      KeyH, KeyA, KeyB, KeyE, QMEAS.H, QMEAS.A, QMEAS.B, QMEAS.E,
+      AUTH1.H, AUTH1.A, AUTH1.B, AUTH1.E, AUTH1_BA.H, AUTH1_BA.A, AUTH1_BA.B, AUTH1_BA.E,
       EPost, HAssump, PostI, cod,
       RunState.msg, RunState.finish, RunState.pass, RunState.aKey, RunState.bKey])
 
@@ -473,8 +487,8 @@ private theorem idealSim_initN :
       (idealSys n m k ℓ t).initM := by
   rw [HSystem.initM]
   dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel, HSystem.par,
-    post_secure.sim.hsys, KEY.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys]
-  rw [post_secure.sim.init, KEY.init, QMEAS.init, AUTH.init, AUTHR.init, AUTHR.init]
+    post_secure.sim.hsys, keyAbortFlatHsys, KeyAbortState.ofPair, QMEAS.hsys, auth1Hsys, auth1BAHsys]
+  rw [post_secure.sim.init, QMEAS.init]
   simp only [HProg.bind, HProg.whiskerR, HProg.whiskerL, HProg.eval_map, HProg.eval_pure, eval_draw_eq,
     normIdeal, Bool.false_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
 
@@ -482,8 +496,8 @@ private theorem idealSim_init :
     (idealSys n m k ℓ t).init.eval (mapIdealH n m k ℓ t) = (RUN .ideal n m k ℓ t).initM := by
   rw [HSystem.initM]
   dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel, HSystem.par,
-    post_secure.sim.hsys, KEY.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys, RUN, runInit]
-  rw [post_secure.sim.init, KEY.init, QMEAS.init, AUTH.init, AUTHR.init, AUTHR.init]
+    post_secure.sim.hsys, keyAbortFlatHsys, KeyAbortState.ofPair, QMEAS.hsys, auth1Hsys, auth1BAHsys, RUN, runInit]
+  rw [post_secure.sim.init, QMEAS.init]
   simp only [HProg.bind, HProg.whiskerR, HProg.whiskerL, HProg.eval_map, HProg.eval_pure, eval_draw_eq,
     mapIdealH, mapIdealState, mapIdealQ, Bool.false_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
   simp only [comp_sample_hom]
@@ -514,8 +528,7 @@ private theorem normIdeal_idem (s : IdealState n m k ℓ t) :
   rcases s with ⟨⟨x, θ, π, pa, au, θ', y, aS, ms, baD, an, abD, jd, toA, toB⟩,
     ⟨⟨⟨⟨vbS, vbD⟩, ⟨baS, baD'⟩⟩, ⟨abS, abD'⟩⟩, ⟨qmP, tk, rd, qmM⟩⟩,
     ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
-  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-    AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and]
+  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and]
   norm_ideal_split
   all_goals first | rfl | decide +revert
 
@@ -526,8 +539,7 @@ private theorem normIdeal_startA (s : IdealState n m k ℓ t) :
   rcases s with ⟨⟨x, θ, π, pa, au, θ', y, aS, ms, baD, an, abD, jd, toA, toB⟩,
     ⟨⟨⟨⟨vbS, vbD⟩, ⟨baS, baD'⟩⟩, ⟨abS, abD'⟩⟩, ⟨qmP, tk, rd, qmM⟩⟩,
     ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
-  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-    AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and]
+  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and]
   norm_ideal_split
   all_goals first | rfl | decide +revert
 
@@ -539,8 +551,7 @@ private theorem normIdeal_getA (s : IdealState n m k ℓ t)
   rcases s with ⟨⟨x, θ, π, pa, au, θ', y, aS, ms, baD, an, abD, jd, toA, toB⟩,
     ⟨⟨⟨⟨vbS, vbD⟩, ⟨baS, baD'⟩⟩, ⟨abS, abD'⟩⟩, ⟨qmP, tk, rd, qmM⟩⟩,
     ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
-  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-    AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and] at h ⊢
+  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and] at h ⊢
   norm_ideal_split
   all_goals first | rfl | decide +revert
 
@@ -551,8 +562,7 @@ private theorem normIdeal_startB (s : IdealState n m k ℓ t) :
   rcases s with ⟨⟨x, θ, π, pa, au, θ', y, aS, ms, baD, an, abD, jd, toA, toB⟩,
     ⟨⟨⟨⟨vbS, vbD⟩, ⟨baS, baD'⟩⟩, ⟨abS, abD'⟩⟩, ⟨qmP, tk, rd, qmM⟩⟩,
     ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
-  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-    AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and]
+  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and]
   norm_ideal_split
   all_goals first | rfl | decide +revert
 
@@ -564,8 +574,7 @@ private theorem normIdeal_getB (s : IdealState n m k ℓ t)
   rcases s with ⟨⟨x, θ, π, pa, au, θ', y, aS, ms, baD, an, abD, jd, toA, toB⟩,
     ⟨⟨⟨⟨vbS, vbD⟩, ⟨baS, baD'⟩⟩, ⟨abS, abD'⟩⟩, ⟨qmP, tk, rd, qmM⟩⟩,
     ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
-  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-    AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and] at h ⊢
+  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and] at h ⊢
   norm_ideal_split
   all_goals first | rfl | decide +revert
 
@@ -584,9 +593,9 @@ def catchupState (s : IdealState n m k ℓ t) (y' : Bits n) : IdealState n m k �
   let msg := aliceMsg sim.x sim.θ sim.π sim.pa sim.au sim.θ'
   let pass := (bobFinish (ℓ := ℓ) y'' sim.θ' msg).1
   ( { sim with y := y'', aliceSent := aS', measured := ms', answered := an', judged := jd' },
-    ( ( ( ⟨if jd' then some pass else none, sim.toAlice⟩,
-          ⟨if ms' then some sim.θ' else none, sim.baDone⟩ ),
-        ⟨if an' then some msg else none, sim.abDone⟩ ),
+    ( ( ( (if jd' then some pass else none, sim.toAlice),
+          (if ms' then some sim.θ' else none, sim.baDone) ),
+        (if an' then some msg else none, sim.abDone) ),
       ⟨if aS' then some (sim.x, sim.θ) else none, qm.taken, qm.ready, ms'⟩ ),
     { key with
         newStartA := false, newGetA := false, newStartB := false, newGetB := false } )
@@ -607,13 +616,12 @@ private theorem normIdeal_catchup (s : IdealState n m k ℓ t) (y' : Bits n) :
     simp only [normIdeal, catchupState, Bool.false_and, Bool.and_false,
       Bool.false_or, Bool.or_false,
       Bool.not_false, Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq, post_secure.sim.State.mk.injEq,
-      AUTHR.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and]
+      QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and]
     norm_ideal_split
     all_goals first | rfl | decide +revert
   · have hMF : (nSB && rd && !(ms && rd)) = false := Bool.eq_false_iff.mpr hM
     simp only [normIdeal, catchupState, hMF, Bool.false_eq_true, ↓reduceIte,
-      Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-      AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and]
+      Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and]
     norm_ideal_split
     all_goals first | rfl | decide +revert
 
@@ -624,8 +632,7 @@ private theorem normIdeal_taken (s : IdealState n m k ℓ t) :
   rcases s with ⟨⟨x, θ, π, pa, au, θ', y, aS, ms, baD, an, abD, jd, toA, toB⟩,
     ⟨⟨⟨⟨vbS, vbD⟩, ⟨baS, baD'⟩⟩, ⟨abS, abD'⟩⟩, ⟨qmP, tk, rd, qmM⟩⟩,
     ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
-  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-    AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and]
+  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and]
   norm_ideal_split
   all_goals first | rfl | decide +revert
 
@@ -636,8 +643,7 @@ private theorem normIdeal_ready (s : IdealState n m k ℓ t) :
   rcases s with ⟨⟨x, θ, π, pa, au, θ', y, aS, ms, baD, an, abD, jd, toA, toB⟩,
     ⟨⟨⟨⟨vbS, vbD⟩, ⟨baS, baD'⟩⟩, ⟨abS, abD'⟩⟩, ⟨qmP, tk, rd, qmM⟩⟩,
     ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
-  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-    AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and]
+  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and]
   norm_ideal_split
   all_goals first | rfl | decide +revert
 
@@ -648,8 +654,7 @@ private theorem normIdeal_taken_ready (s : IdealState n m k ℓ t) :
   rcases s with ⟨⟨x, θ, π, pa, au, θ', y, aS, ms, baD, an, abD, jd, toA, toB⟩,
     ⟨⟨⟨⟨vbS, vbD⟩, ⟨baS, baD'⟩⟩, ⟨abS, abD'⟩⟩, ⟨qmP, tk, rd, qmM⟩⟩,
     ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
-  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-    AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and]
+  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and]
   norm_ideal_split
   all_goals first | rfl | decide +revert
 
@@ -658,14 +663,13 @@ private theorem normIdeal_baDeliver (s : IdealState n m k ℓ t)
     let sn := normIdeal n m k ℓ t s
     normIdeal n m k ℓ t
         ({ sn.1 with baDone := true },
-         ((((sn.2.1.1.1.1, { sn.2.1.1.1.2 with delivered := true }), sn.2.1.1.2), sn.2.1.2), sn.2.2)) =
+         ((((sn.2.1.1.1.1, (sn.2.1.1.1.2.1, true)), sn.2.1.1.2), sn.2.1.2), sn.2.2)) =
       ({ sn.1 with baDone := true },
-       ((((sn.2.1.1.1.1, { sn.2.1.1.1.2 with delivered := true }), sn.2.1.1.2), sn.2.1.2), sn.2.2)) := by
+       ((((sn.2.1.1.1.1, (sn.2.1.1.1.2.1, true)), sn.2.1.1.2), sn.2.1.2), sn.2.2)) := by
   rcases s with ⟨⟨x, θ, π, pa, au, θ', y, aS, ms, baD, an, abD, jd, toA, toB⟩,
     ⟨⟨⟨⟨vbS, vbD⟩, ⟨baS, baD'⟩⟩, ⟨abS, abD'⟩⟩, ⟨qmP, tk, rd, qmM⟩⟩,
     ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
-  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-    AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and] at h ⊢
+  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and] at h ⊢
   norm_ideal_split
   all_goals first | rfl | decide +revert
 
@@ -675,16 +679,15 @@ private theorem normIdeal_abDeliver (s : IdealState n m k ℓ t)
     let pass := (bobFinish (ℓ := ℓ) sn.1.y sn.1.θ' (aliceMsg sn.1.x sn.1.θ sn.1.π sn.1.pa sn.1.au sn.1.θ')).1
     normIdeal n m k ℓ t
         ({ sn.1 with abDone := true, toBob := true },
-         ((((sn.2.1.1.1, { sn.2.1.1.2 with delivered := true }), sn.2.1.2),
+         ((((sn.2.1.1.1, (sn.2.1.1.2.1, true)), sn.2.1.2),
            { sn.2.2 with forB := some pass }))) =
       ({ sn.1 with abDone := true, toBob := true },
-       ((((sn.2.1.1.1, { sn.2.1.1.2 with delivered := true }), sn.2.1.2),
+       ((((sn.2.1.1.1, (sn.2.1.1.2.1, true)), sn.2.1.2),
          { sn.2.2 with forB := some pass }))) := by
   rcases s with ⟨⟨x, θ, π, pa, au, θ', y, aS, ms, baD, an, abD, jd, toA, toB⟩,
     ⟨⟨⟨⟨vbS, vbD⟩, ⟨baS, baD'⟩⟩, ⟨abS, abD'⟩⟩, ⟨qmP, tk, rd, qmM⟩⟩,
     ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
-  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-    AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and] at h ⊢
+  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and] at h ⊢
   norm_ideal_split
   all_goals first | rfl | decide +revert
 
@@ -694,16 +697,15 @@ private theorem normIdeal_vbDeliver (s : IdealState n m k ℓ t)
     let pass := (bobFinish (ℓ := ℓ) sn.1.y sn.1.θ' (aliceMsg sn.1.x sn.1.θ sn.1.π sn.1.pa sn.1.au sn.1.θ')).1
     normIdeal n m k ℓ t
         ({ sn.1 with toAlice := true },
-         ((((({ sn.2.1.1.1.1 with delivered := true }, sn.2.1.1.1.2), sn.2.1.1.2), sn.2.1.2),
+         ((((((sn.2.1.1.1.1.1, true), sn.2.1.1.1.2), sn.2.1.1.2), sn.2.1.2),
            { sn.2.2 with forA := some pass }))) =
       ({ sn.1 with toAlice := true },
-       ((((({ sn.2.1.1.1.1 with delivered := true }, sn.2.1.1.1.2), sn.2.1.1.2), sn.2.1.2),
+       ((((((sn.2.1.1.1.1.1, true), sn.2.1.1.1.2), sn.2.1.1.2), sn.2.1.2),
          { sn.2.2 with forA := some pass }))) := by
   rcases s with ⟨⟨x, θ, π, pa, au, θ', y, aS, ms, baD, an, abD, jd, toA, toB⟩,
     ⟨⟨⟨⟨vbS, vbD⟩, ⟨baS, baD'⟩⟩, ⟨abS, abD'⟩⟩, ⟨qmP, tk, rd, qmM⟩⟩,
     ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
-  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, AUTHR.State.mk.injEq,
-    AUTH.State.mk.injEq, QMEAS.State.mk.injEq, KEY.State.mk.injEq, true_and] at h ⊢
+  simp only [normIdeal, Prod.mk.injEq, post_secure.sim.State.mk.injEq, QMEAS.State.mk.injEq, KeyAbortState.mk.injEq, true_and] at h ⊢
   norm_ideal_split
   all_goals first | rfl | decide +revert
 
@@ -765,27 +767,27 @@ private theorem normIdeal_forB_eq (s : IdealState n m k ℓ t) :
       else none := rfl
 
 private theorem normIdeal_ab_sent_isSome (s : IdealState n m k ℓ t) :
-    (normIdeal n m k ℓ t s).2.1.1.2.sent.isSome = (normIdeal n m k ℓ t s).1.answered := by
+    (normIdeal n m k ℓ t s).2.1.1.2.1.isSome = (normIdeal n m k ℓ t s).1.answered := by
   dsimp only [normIdeal]; cases (s.1.answered && s.1.aliceSent && (s.1.baDone && (s.1.measured && s.2.1.2.ready))) <;> rfl
 
 private theorem normIdeal_ab_delivered (s : IdealState n m k ℓ t) :
-    (normIdeal n m k ℓ t s).2.1.1.2.delivered = (normIdeal n m k ℓ t s).1.abDone := rfl
+    (normIdeal n m k ℓ t s).2.1.1.2.2 = (normIdeal n m k ℓ t s).1.abDone := rfl
 
 private theorem normIdeal_ba_sent_isSome (s : IdealState n m k ℓ t) :
-    (normIdeal n m k ℓ t s).2.1.1.1.2.sent.isSome = (normIdeal n m k ℓ t s).1.measured := by
+    (normIdeal n m k ℓ t s).2.1.1.1.2.1.isSome = (normIdeal n m k ℓ t s).1.measured := by
   dsimp only [normIdeal]; cases (s.1.measured && s.2.1.2.ready) <;> rfl
 
 private theorem normIdeal_ba_delivered (s : IdealState n m k ℓ t) :
-    (normIdeal n m k ℓ t s).2.1.1.1.2.delivered = (normIdeal n m k ℓ t s).1.baDone := rfl
+    (normIdeal n m k ℓ t s).2.1.1.1.2.2 = (normIdeal n m k ℓ t s).1.baDone := rfl
 
 private theorem normIdeal_vb_sent_isSome (s : IdealState n m k ℓ t) :
-    (normIdeal n m k ℓ t s).2.1.1.1.1.sent.isSome = (normIdeal n m k ℓ t s).1.judged := by
+    (normIdeal n m k ℓ t s).2.1.1.1.1.1.isSome = (normIdeal n m k ℓ t s).1.judged := by
   dsimp only [normIdeal]
   cases (s.1.judged && (s.1.measured && s.2.1.2.ready) &&
     (s.1.abDone && (s.1.answered && s.1.aliceSent && (s.1.baDone && (s.1.measured && s.2.1.2.ready))))) <;> rfl
 
 private theorem normIdeal_vb_delivered (s : IdealState n m k ℓ t) :
-    (normIdeal n m k ℓ t s).2.1.1.1.1.delivered = (normIdeal n m k ℓ t s).1.toAlice := rfl
+    (normIdeal n m k ℓ t s).2.1.1.1.1.2 = (normIdeal n m k ℓ t s).1.toAlice := rfl
 
 /-! ## Evaluating `post_secure.sim.catchup` with an arbitrary left bystander `L : QSys` -/
 
@@ -907,12 +909,9 @@ private theorem catchup_eval_L_meas_branch (L : QSys) {D : QSys} (s : IdealState
   have hjd₀ : jd₀ = false := by simp [jd₀, hms₀]
   have htoA₀ : toA₀ = false := by simp [toA₀, hjd₀]
   rw [post_secure.sim.catchup.eq_def]
-  dsimp only
   rw [HProg.whiskerL, HProg.interp, HProg.eval_map, HProg.eval_bind]
   dsimp only [R, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-    KEY.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys, idealBaseRel, qMid]
-  rw [KEY.handle_E_Look.eq_def]
-  dsimp only
+    keyAbortFlatHsys, QMEAS.hsys, auth1Hsys, auth1BAHsys, idealBaseRel, qMid]
   simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
   simp only [hnSB, hrd, hms₀, hbaD₀, han₀, habD₀, hjd₀, htoA₀,
     Bool.not_false, Bool.and_false, Bool.and_true,
@@ -927,7 +926,7 @@ private theorem catchup_eval_L_meas_branch (L : QSys) {D : QSys} (s : IdealState
     simp only [Bool.not_true, Bool.false_or, Bool.false_eq_true, Option.isSome_some, Option.getD_some,
       ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
       HProg.eval_bind, HProg.eval_pure, HProg.eval_meas, ← Category.assoc, AC.Register.comp_case]
-    dsimp only [QMEAS.QState, AUTH.QState, AUTHR.QState, KEY.QState, post_secure.sim.QState,
+    dsimp only [QMEAS.QState, post_secure.sim.QState,
       IdealBaseQ, IdealQ]
     refine (case_eq_of_factor (X := Bits n)
       (p := (ρ_ L).inv ≫ (ρ_ (L ⊗ 𝟙_ QSys)).inv ≫
@@ -936,8 +935,7 @@ private theorem catchup_eval_L_meas_branch (L : QSys) {D : QSys} (s : IdealState
       (q := (λ_ (𝟙_ QSys)).inv ≫ (vacuum n ▷ 𝟙_ QSys)) ?_ ?_).symm
     · ideal_route_L
     · intro y'
-      rw [AUTHR.handle_B_Send.eq_def]
-      simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+      simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
         HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
       refine congrArg (· ≫ K _) ?_
       ideal_route_L_u
@@ -947,13 +945,13 @@ private theorem catchup_eval_L_meas_branch (L : QSys) {D : QSys} (s : IdealState
     simp only [Bool.not_false, Bool.true_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
       HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind]
     rw [QMEAS.handle_A_Prepare.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+    simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure]
     rw [QMEAS.handle_B_Measure.eq_def]
     simp only [Bool.not_true, Bool.false_or, Bool.false_eq_true, Option.isSome_some, Option.getD_some,
       ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
       HProg.eval_bind, HProg.eval_pure, HProg.eval_meas, ← Category.assoc, AC.Register.comp_case]
-    dsimp only [QMEAS.QState, AUTH.QState, AUTHR.QState, KEY.QState, post_secure.sim.QState,
+    dsimp only [QMEAS.QState, post_secure.sim.QState,
       IdealBaseQ, IdealQ]
     refine (case_eq_of_factor (X := Bits n)
       (p := (ρ_ L).inv ≫ (ρ_ (L ⊗ 𝟙_ QSys)).inv ≫
@@ -962,8 +960,7 @@ private theorem catchup_eval_L_meas_branch (L : QSys) {D : QSys} (s : IdealState
       (q := (λ_ (𝟙_ QSys)).inv ≫ (vacuum n ▷ 𝟙_ QSys)) ?_ ?_).symm
     · ideal_route_L
     · intro y'
-      rw [AUTHR.handle_B_Send.eq_def]
-      simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+      simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
         HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
       refine congrArg (· ≫ K _) ?_
       ideal_route_L_u
@@ -1000,12 +997,9 @@ private theorem catchup_eval_L_nomeas_B (L : QSys) {D : QSys} (s : IdealState n 
   have hjd₀ : jd₀ = false := by simp [jd₀, hms₀]
   have htoA₀ : toA₀ = false := by simp [toA₀, hjd₀]
   rw [post_secure.sim.catchup.eq_def]
-  dsimp only
   rw [HProg.whiskerL, HProg.interp, HProg.eval_map, HProg.eval_bind]
   dsimp only [R, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-    KEY.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys, idealBaseRel, qMid]
-  rw [KEY.handle_E_Look.eq_def]
-  dsimp only
+    keyAbortFlatHsys, QMEAS.hsys, auth1Hsys, auth1BAHsys, idealBaseRel, qMid]
   simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
   simp only [hnSB, hrd, hms₀, hbaD₀, han₀, habD₀, hjd₀, htoA₀,
     Bool.not_false, Bool.and_false, Bool.false_and, Bool.true_and,
@@ -1017,7 +1011,7 @@ private theorem catchup_eval_L_nomeas_B (L : QSys) {D : QSys} (s : IdealState n 
     simp only [Bool.not_false, Bool.true_and, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
       HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind]
     rw [QMEAS.handle_A_Prepare.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+    simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure]
     rw [QMEAS.handle_B_Measure.eq_def]
     simp only [Option.isSome_none, Bool.not_false, Bool.true_or,
@@ -1066,12 +1060,9 @@ private theorem catchup_eval_L_nomeas_G3 (L : QSys) {D : QSys} (s : IdealState n
   have hnGA₀ : nGA₀ = true := (Bool.and_eq_true _ _ |>.mp hG3a).1
   have hbaD₀ : baD₀ = true := (Bool.and_eq_true _ _ |>.mp hG3a).2
   rw [post_secure.sim.catchup.eq_def]
-  dsimp only
   rw [HProg.whiskerL, HProg.interp, HProg.eval_map, HProg.eval_bind]
   dsimp only [R, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-    KEY.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys, idealBaseRel, qMid]
-  rw [KEY.handle_E_Look.eq_def]
-  dsimp only
+    keyAbortFlatHsys, QMEAS.hsys, auth1Hsys, auth1BAHsys, idealBaseRel, qMid]
   simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
   simp only [hBF, hMF, hnGA₀, hbaD₀, han₀, habD₀, hjd₀, htoA₀, Bool.not_false, Bool.and_false,
     Bool.and_true, Bool.or_false, Bool.or_true,
@@ -1084,18 +1075,16 @@ private theorem catchup_eval_L_nomeas_G3 (L : QSys) {D : QSys} (s : IdealState n
       HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind,
       HProg.eval_pure]
     rw [QMEAS.handle_A_Prepare.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+    simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure]
-    rw [AUTH.handle_A_Send.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+    simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
     refine comp_of_eq_id ?_; ideal_route_L
   · have hPF : (nSA && !aS) = false := Bool.eq_false_iff.mpr hP
     have haS_eq : (aS || nSA) = aS := by cases aS <;> cases nSA <;> simp_all
     simp only [hPF, haS_eq, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-    rw [AUTH.handle_A_Send.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+    simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
     refine comp_of_eq_id ?_; ideal_route_L
 
@@ -1133,12 +1122,9 @@ private theorem catchup_eval_L_nomeas_G4 (L : QSys) {D : QSys} (s : IdealState n
   have habD₀ : abD₀ = true := (Bool.and_eq_true _ _ |>.mp hG4a).2
   have hG3F' : (nGA₀ && (baD₀ && !an₀)) = false := by rw [← Bool.and_assoc]; exact hG3F
   rw [post_secure.sim.catchup.eq_def]
-  dsimp only
   rw [HProg.whiskerL, HProg.interp, HProg.eval_map, HProg.eval_bind]
   dsimp only [R, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-    KEY.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys, idealBaseRel, qMid]
-  rw [KEY.handle_E_Look.eq_def]
-  dsimp only
+    keyAbortFlatHsys, QMEAS.hsys, auth1Hsys, auth1BAHsys, idealBaseRel, qMid]
   simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
   simp only [hBF, hMF, hG3F', hanEq, hnGB₀, habD₀, hjd₀, Bool.not_false,
     Bool.and_true, Bool.or_false, Bool.or_true, Bool.false_eq_true, ↓reduceIte,
@@ -1151,18 +1137,16 @@ private theorem catchup_eval_L_nomeas_G4 (L : QSys) {D : QSys} (s : IdealState n
       HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind,
       HProg.eval_pure]
     rw [QMEAS.handle_A_Prepare.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+    simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure]
-    rw [AUTHR.handle_B_Send.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+    simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
     refine comp_of_eq_id ?_; ideal_route_L
   · have hPF : (nSA && !aS) = false := Bool.eq_false_iff.mpr hP
     have haS_eq : (aS || nSA) = aS := by cases aS <;> cases nSA <;> simp_all
     simp only [hPF, haS_eq, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-    rw [AUTHR.handle_B_Send.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+    simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
     refine comp_of_eq_id ?_; ideal_route_L
 
@@ -1197,12 +1181,9 @@ private theorem catchup_eval_L_nomeas_noop (L : QSys) {D : QSys} (s : IdealState
   have hG3F' : (nGA₀ && (baD₀ && !an₀)) = false := by rw [← Bool.and_assoc]; exact hG3F
   have hG4F' : (nGB₀ && (abD₀ && !jd₀)) = false := by rw [← Bool.and_assoc]; exact hG4F
   rw [post_secure.sim.catchup.eq_def]
-  dsimp only
   rw [HProg.whiskerL, HProg.interp, HProg.eval_map, HProg.eval_bind]
   dsimp only [R, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-    KEY.hsys, QMEAS.hsys, AUTH.hsys, AUTHR.hsys, idealBaseRel, qMid]
-  rw [KEY.handle_E_Look.eq_def]
-  dsimp only
+    keyAbortFlatHsys, QMEAS.hsys, auth1Hsys, auth1BAHsys, idealBaseRel, qMid]
   simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
   simp only [hBF, hMF, hG3F', hanEq, hG4F', hjdEq, Bool.or_false, Bool.false_eq_true,
     ↓reduceIte, catchupState]
@@ -1214,7 +1195,7 @@ private theorem catchup_eval_L_nomeas_noop (L : QSys) {D : QSys} (s : IdealState
       HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind,
       HProg.eval_pure]
     rw [QMEAS.handle_A_Prepare.eq_def]
-    simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+    simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
       HProg.whiskerR, HProg.eval_map, HProg.eval_pure, ← Category.assoc]
     refine comp_of_eq_id ?_; ideal_route_L
   · have hPF : (nSA && !aS) = false := Bool.eq_false_iff.mpr hP
@@ -1263,7 +1244,7 @@ private theorem besideR_catchup_eval_unit {Qout D : QSys} {A : Type}
     (s : IdealState n m k ℓ t) (st : post_secure.sim.State n m k ℓ t)
     (hst : st = (normIdeal n m k ℓ t s).1)
     (rest : post_secure.sim.State n m k ℓ t →
-      HProg ((KEY.E ℓ).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t)))
+      HProg ((KeyE ℓ).sum ((SimHAssumpQ n m k ℓ t).sum (EPost n m k ℓ t)))
         (𝟙_ QSys) (Qout ⊗ post_secure.sim.QState) (A × post_secure.sim.State n m k ℓ t))
     (G : (A × post_secure.sim.State n m k ℓ t) × IdealBaseState n m k ℓ t →
       (Qout ⊗ (post_secure.sim.QState ⊗ (idealBase n m k ℓ t).Q) ⟶ D)) :
@@ -1293,8 +1274,8 @@ private theorem besideR_catchup_eval_unit {Qout D : QSys} {A : Type}
       ((λ_ (𝟙_ QSys)).hom ▷ (idealBase n m k ℓ t).Q) = (λ_ (IdealQ n)).hom := by
     dsimp only [idealSys, HSystem.besideR, post_secure.sim.hsys, post_secure.sim.QState,
       idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-      QMEAS.hsys, AUTH.hsys, AUTHR.hsys, KEY.hsys,
-      QMEAS.QState, AUTH.QState, AUTHR.QState, KEY.QState]
+      QMEAS.hsys, auth1Hsys, auth1BAHsys, keyAbortFlatHsys,
+      QMEAS.QState]
     monoidal
   rw [htri, interp_bind, HProg.eval_bind]
   rw [interp_eval_from_whiskerL_unit R (post_secure.sim.catchup n m k ℓ t sn.1) sn.2]
@@ -1308,7 +1289,7 @@ private theorem besideR_catchup_eval_put {D : QSys}
     (s : IdealState n m k ℓ t) (st : post_secure.sim.State n m k ℓ t)
     (hst : st = (normIdeal n m k ℓ t s).1)
     (rest : post_secure.sim.State n m k ℓ t →
-      HProg ((KEY.E ℓ).sum ((HAssump n m k ℓ t).sum (EPost n m k ℓ t)))
+      HProg ((KeyE ℓ).sum ((SimHAssumpQ n m k ℓ t).sum (EPost n m k ℓ t)))
         (Qubits n ⊗ post_secure.sim.QState) (𝟙_ QSys ⊗ post_secure.sim.QState)
         (Unit × post_secure.sim.State n m k ℓ t))
     (G : (Unit × post_secure.sim.State n m k ℓ t) × IdealBaseState n m k ℓ t →
@@ -1347,7 +1328,7 @@ private theorem besideR_catchup_eval_put {D : QSys}
 
 /-! ## `normIdeal` step preservation (split per face so each proof stays tiny) -/
 
-private theorem idealSim_stepN_H (h : (KEY.H ℓ).Port) (q : (PostI n m k ℓ t).Q (.inl h))
+private theorem idealSim_stepN_H (h : (KeyH ℓ).Port) (q : (PostI n m k ℓ t).Q (.inl h))
     (s : IdealState n m k ℓ t) :
     letI := (PostI n m k ℓ t).canA (.inl h)
     ((idealSys n m k ℓ t).handle (.inl h) q (normIdeal n m k ℓ t s)).eval
@@ -1361,18 +1342,15 @@ private theorem idealSim_stepN_H (h : (KEY.H ℓ).Port) (q : (PostI n m k ℓ t)
   rcases h with a | b
   · cases a
     · dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-        HSystem.par, KEY.hsys, idealBaseRel, qMid]
-      rw [KEY.handle_A_Start.eq_def]
+        HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid]
       simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
       have h := normIdeal_startA n m k ℓ t s; dsimp only at h; simp only [h]
     · dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-        HSystem.par, KEY.hsys, idealBaseRel, qMid]
+        HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid]
       have hget := normIdeal_getA n m k ℓ t s
       generalize normIdeal n m k ℓ t s = sn' at hIdem hget ⊢
       rcases sn' with ⟨sim, base, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
       dsimp only at hIdem hget ⊢
-      rw [KEY.handle_A_Get.eq_def]
-      dsimp only
       cases stA
       · simp only [Bool.not_false, ↓reduceIte, HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
         simp only [hIdem]
@@ -1388,18 +1366,15 @@ private theorem idealSim_stepN_H (h : (KEY.H ℓ).Port) (q : (PostI n m k ℓ t)
               HProg.eval_map, HProg.eval_pure]; simp only [hget])
   · cases b
     · dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-        HSystem.par, KEY.hsys, idealBaseRel, qMid]
-      rw [KEY.handle_B_Start.eq_def]
+        HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid]
       simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
       have h := normIdeal_startB n m k ℓ t s; dsimp only at h; simp only [h]
     · dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-        HSystem.par, KEY.hsys, idealBaseRel, qMid]
+        HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid]
       have hget := normIdeal_getB n m k ℓ t s
       generalize normIdeal n m k ℓ t s = sn' at hIdem hget ⊢
       rcases sn' with ⟨sim, base, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
       dsimp only at hIdem hget ⊢
-      rw [KEY.handle_B_Get.eq_def]
-      dsimp only
       cases stB
       · simp only [Bool.not_false, ↓reduceIte, HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure]
         simp only [hIdem]
@@ -1523,7 +1498,7 @@ private theorem idealSim_stepN_qm (e : (QMEAS.E n).Port) (q : (PostI n m k ℓ t
           HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
           HProg.eval_pure, htr, hcs]
 
-private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
+private theorem idealSim_stepN_ab (e : (AUTH1.E (C := QSys) (AliceMsg n m k ℓ t)).Port)
     (q : (PostI n m k ℓ t).Q (.inr (.inr (.inl e)))) (s : IdealState n m k ℓ t) :
     letI := (PostI n m k ℓ t).canA (.inr (.inr (.inl e)))
     ((idealSys n m k ℓ t).handle (.inr (.inr (.inl e))) q (normIdeal n m k ℓ t s)).eval
@@ -1541,18 +1516,16 @@ private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
     · refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       have hcs := normIdeal_catchup n m k ℓ t s y'
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTH.hsys, idealBaseRel, qMid]
+        auth1Hsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
-      rw [AUTH.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
     · have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTH.hsys, idealBaseRel, qMid]
+        auth1Hsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
-      rw [AUTH.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
   · dsimp only [idealSys, HSystem.besideR, post_secure.sim.hsys]
@@ -1565,9 +1538,9 @@ private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       have hcs := normIdeal_catchup n m k ℓ t s y'
       generalize catchupState n m k ℓ t (normIdeal n m k ℓ t s) y' = sc at hcs ⊢
-      have hsent : sc.2.1.1.2.sent.isSome = sc.1.answered := by
+      have hsent : sc.2.1.1.2.1.isSome = sc.1.answered := by
         have := normIdeal_ab_sent_isSome n m k ℓ t sc; rwa [hcs] at this
-      have hdel : sc.2.1.1.2.delivered = sc.1.abDone := by
+      have hdel : sc.2.1.1.2.2 = sc.1.abDone := by
         have := normIdeal_ab_delivered n m k ℓ t sc; rwa [hcs] at this
       have htbEq : sc.1.toBob = sc.1.abDone := by
         have := normIdeal_toBob_eq_abDone n m k ℓ t sc; rwa [hcs] at this
@@ -1578,31 +1551,27 @@ private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
         ⟨⟨⟨vb, ba⟩, ⟨abS, abD⟩⟩, qm⟩, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
       dsimp only at hcs hsent hdel htbEq hfBEq hdelN habOfAn ⊢
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTH.hsys, KEY.hsys, idealBaseRel, qMid]
+        auth1Hsys, keyAbortFlatHsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind]
-      rw [AUTH.handle_E_Deliver.eq_def]
-      dsimp only
       cases an
       · have habF : abD' = false := habOfAn rfl
         have hdelF : abD = false := hdel.trans habF
         subst habF; subst hdelF
-        simp only [hsent, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
           HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hcs]
       · cases toB
         · have habF : abD' = false := htbEq.symm
           have hfB : fB = none := by rw [hfBEq, habF]; rfl
           subst habF; subst hfB
-          simp only [hsent, Bool.not_false, Bool.and_true, ↓reduceIte, HProg.interp,
+          simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.not_false, Bool.and_true, ↓reduceIte, HProg.interp,
             HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-          rw [KEY.handle_E_ToBob.eq_def]
-          dsimp only
-          simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+          simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
             HProg.eval_map, HProg.eval_pure, hdelN rfl]
         · have habT : abD' = true := htbEq.symm
           have hdelT : abD = true := hdel.trans habT
           subst habT; subst hdelT
-          simp only [hsent, Bool.not_true, Bool.and_false, Bool.false_eq_true,
+          simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.not_true, Bool.and_false, Bool.false_eq_true,
             ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
             HProg.eval_pure, hcs]
     · have hMF : ((normIdeal n m k ℓ t s).2.2.newStartB && (normIdeal n m k ℓ t s).2.1.2.ready &&
@@ -1610,9 +1579,9 @@ private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       simp only [hMF, Bool.false_eq_true, ↓reduceIte]
       have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       generalize catchupState n m k ℓ t (normIdeal n m k ℓ t s) (normIdeal n m k ℓ t s).1.y = sc at hcs ⊢
-      have hsent : sc.2.1.1.2.sent.isSome = sc.1.answered := by
+      have hsent : sc.2.1.1.2.1.isSome = sc.1.answered := by
         have := normIdeal_ab_sent_isSome n m k ℓ t sc; rwa [hcs] at this
-      have hdel : sc.2.1.1.2.delivered = sc.1.abDone := by
+      have hdel : sc.2.1.1.2.2 = sc.1.abDone := by
         have := normIdeal_ab_delivered n m k ℓ t sc; rwa [hcs] at this
       have htbEq : sc.1.toBob = sc.1.abDone := by
         have := normIdeal_toBob_eq_abDone n m k ℓ t sc; rwa [hcs] at this
@@ -1623,35 +1592,31 @@ private theorem idealSim_stepN_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
         ⟨⟨⟨vb, ba⟩, ⟨abS, abD⟩⟩, qm⟩, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
       dsimp only at hcs hsent hdel htbEq hfBEq hdelN habOfAn ⊢
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTH.hsys, KEY.hsys, idealBaseRel, qMid]
+        auth1Hsys, keyAbortFlatHsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind]
-      rw [AUTH.handle_E_Deliver.eq_def]
-      dsimp only
       cases an
       · have habF : abD' = false := habOfAn rfl
         have hdelF : abD = false := hdel.trans habF
         subst habF; subst hdelF
-        simp only [hsent, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
           HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hcs]
       · cases toB
         · have habF : abD' = false := htbEq.symm
           have hfB : fB = none := by rw [hfBEq, habF]; rfl
           subst habF; subst hfB
-          simp only [hsent, Bool.not_false, Bool.and_true, ↓reduceIte, HProg.interp,
+          simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.not_false, Bool.and_true, ↓reduceIte, HProg.interp,
             HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-          rw [KEY.handle_E_ToBob.eq_def]
-          dsimp only
-          simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+          simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
             HProg.eval_map, HProg.eval_pure, hdelN rfl]
         · have habT : abD' = true := htbEq.symm
           have hdelT : abD = true := hdel.trans habT
           subst habT; subst hdelT
-          simp only [hsent, Bool.not_true, Bool.and_false, Bool.false_eq_true,
+          simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.not_true, Bool.and_false, Bool.false_eq_true,
             ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
             HProg.eval_pure, hcs]
 
-private theorem idealSim_stepN_ba (e : (AUTHR.E (BobMsg n)).Port)
+private theorem idealSim_stepN_ba (e : (AUTH1_BA.E (C := QSys) (BobMsg n)).Port)
     (q : (PostI n m k ℓ t).Q (.inr (.inr (.inr (.inl e))))) (s : IdealState n m k ℓ t) :
     letI := (PostI n m k ℓ t).canA (.inr (.inr (.inr (.inl e))))
     ((idealSys n m k ℓ t).handle (.inr (.inr (.inr (.inl e)))) q (normIdeal n m k ℓ t s)).eval
@@ -1669,18 +1634,16 @@ private theorem idealSim_stepN_ba (e : (AUTHR.E (BobMsg n)).Port)
     · refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       have hcs := normIdeal_catchup n m k ℓ t s y'
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid]
+        auth1BAHsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
     · have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid]
+        auth1BAHsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
   · dsimp only [idealSys, HSystem.besideR, post_secure.sim.hsys]
@@ -1693,9 +1656,9 @@ private theorem idealSim_stepN_ba (e : (AUTHR.E (BobMsg n)).Port)
       refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       have hcs := normIdeal_catchup n m k ℓ t s y'
       generalize catchupState n m k ℓ t (normIdeal n m k ℓ t s) y' = sc at hcs ⊢
-      have hsent : sc.2.1.1.1.2.sent.isSome = sc.1.measured := by
+      have hsent : sc.2.1.1.1.2.1.isSome = sc.1.measured := by
         have := normIdeal_ba_sent_isSome n m k ℓ t sc; rwa [hcs] at this
-      have hdel : sc.2.1.1.1.2.delivered = sc.1.baDone := by
+      have hdel : sc.2.1.1.1.2.2 = sc.1.baDone := by
         have := normIdeal_ba_delivered n m k ℓ t sc; rwa [hcs] at this
       have hdelN := normIdeal_baDeliver n m k ℓ t sc; rw [hcs] at hdelN
       have hbaOfMs := normIdeal_baDone_of_msF n m k ℓ t sc; rw [hcs] at hbaOfMs
@@ -1703,27 +1666,25 @@ private theorem idealSim_stepN_ba (e : (AUTHR.E (BobMsg n)).Port)
         ⟨⟨⟨vb, ⟨baS, baD⟩⟩, ab⟩, qm⟩, key⟩
       dsimp only at hcs hsent hdel hdelN hbaOfMs ⊢
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid]
+        auth1BAHsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind]
-      rw [AUTHR.handle_E_Deliver.eq_def]
-      dsimp only
       cases ms
       · have hbaF : baD' = false := hbaOfMs rfl
         have hdelF : baD = false := hdel.trans hbaF
         subst hbaF; subst hdelF
-        simp only [hsent, Bool.false_eq_true, ↓reduceIte, HProg.interp,
+        simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.interp,
           HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hcs]
-      · simp only [hsent, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
+      · simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
           HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hdelN rfl]
     · have hMF : ((normIdeal n m k ℓ t s).2.2.newStartB && (normIdeal n m k ℓ t s).2.1.2.ready &&
           !(normIdeal n m k ℓ t s).1.measured) = false := Bool.eq_false_iff.mpr hM
       simp only [hMF, Bool.false_eq_true, ↓reduceIte]
       have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       generalize catchupState n m k ℓ t (normIdeal n m k ℓ t s) (normIdeal n m k ℓ t s).1.y = sc at hcs ⊢
-      have hsent : sc.2.1.1.1.2.sent.isSome = sc.1.measured := by
+      have hsent : sc.2.1.1.1.2.1.isSome = sc.1.measured := by
         have := normIdeal_ba_sent_isSome n m k ℓ t sc; rwa [hcs] at this
-      have hdel : sc.2.1.1.1.2.delivered = sc.1.baDone := by
+      have hdel : sc.2.1.1.1.2.2 = sc.1.baDone := by
         have := normIdeal_ba_delivered n m k ℓ t sc; rwa [hcs] at this
       have hdelN := normIdeal_baDeliver n m k ℓ t sc; rw [hcs] at hdelN
       have hbaOfMs := normIdeal_baDone_of_msF n m k ℓ t sc; rw [hcs] at hbaOfMs
@@ -1731,21 +1692,19 @@ private theorem idealSim_stepN_ba (e : (AUTHR.E (BobMsg n)).Port)
         ⟨⟨⟨vb, ⟨baS, baD⟩⟩, ab⟩, qm⟩, key⟩
       dsimp only at hcs hsent hdel hdelN hbaOfMs ⊢
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid]
+        auth1BAHsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind]
-      rw [AUTHR.handle_E_Deliver.eq_def]
-      dsimp only
       cases ms
       · have hbaF : baD' = false := hbaOfMs rfl
         have hdelF : baD = false := hdel.trans hbaF
         subst hbaF; subst hdelF
-        simp only [hsent, Bool.false_eq_true, ↓reduceIte, HProg.interp,
+        simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.interp,
           HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hcs]
-      · simp only [hsent, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
+      · simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
           HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hdelN rfl]
 
-private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
+private theorem idealSim_stepN_vb (e : (AUTH1_BA.E (C := QSys) Bool).Port)
     (q : (PostI n m k ℓ t).Q (.inr (.inr (.inr (.inr e))))) (s : IdealState n m k ℓ t) :
     letI := (PostI n m k ℓ t).canA (.inr (.inr (.inr (.inr e))))
     ((idealSys n m k ℓ t).handle (.inr (.inr (.inr (.inr e)))) q (normIdeal n m k ℓ t s)).eval
@@ -1763,18 +1722,16 @@ private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
     · refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       have hcs := normIdeal_catchup n m k ℓ t s y'
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid]
+        auth1BAHsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
     · have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid]
+        auth1BAHsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, hcs]
   · dsimp only [idealSys, HSystem.besideR, post_secure.sim.hsys]
@@ -1787,9 +1744,9 @@ private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
       refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       have hcs := normIdeal_catchup n m k ℓ t s y'
       generalize catchupState n m k ℓ t (normIdeal n m k ℓ t s) y' = sc at hcs ⊢
-      have hsent : sc.2.1.1.1.1.sent.isSome = sc.1.judged := by
+      have hsent : sc.2.1.1.1.1.1.isSome = sc.1.judged := by
         have := normIdeal_vb_sent_isSome n m k ℓ t sc; rwa [hcs] at this
-      have hdel : sc.2.1.1.1.1.delivered = sc.1.toAlice := by
+      have hdel : sc.2.1.1.1.1.2 = sc.1.toAlice := by
         have := normIdeal_vb_delivered n m k ℓ t sc; rwa [hcs] at this
       have hfAEq := normIdeal_forA_eq n m k ℓ t sc; rw [hcs] at hfAEq
       have hdelN := normIdeal_vbDeliver n m k ℓ t sc; rw [hcs] at hdelN
@@ -1798,29 +1755,25 @@ private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
         ⟨⟨⟨⟨vbS, vbD⟩, ba⟩, ab⟩, qm⟩, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
       dsimp only at hcs hsent hdel hfAEq hdelN htaOfJd ⊢
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, KEY.hsys, idealBaseRel, qMid]
+        auth1BAHsys, keyAbortFlatHsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind]
-      rw [AUTHR.handle_E_Deliver.eq_def]
-      dsimp only
       cases jd
       · have htaF : toA = false := htaOfJd rfl
         have hdelF : vbD = false := hdel.trans htaF
         subst htaF; subst hdelF
-        simp only [hsent, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
           HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hcs]
       · cases toA
         · have hfA : fA = none := by rw [hfAEq]; rfl
           subst hfA
-          simp only [hsent, Bool.not_false, Bool.and_true, ↓reduceIte, HProg.interp,
+          simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.not_false, Bool.and_true, ↓reduceIte, HProg.interp,
             HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-          rw [KEY.handle_E_ToAlice.eq_def]
-          dsimp only
-          simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+          simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
             HProg.eval_map, HProg.eval_pure, hdelN rfl]
         · have hdelT : vbD = true := hdel
           subst hdelT
-          simp only [hsent, Bool.not_true, Bool.and_false, Bool.false_eq_true,
+          simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.not_true, Bool.and_false, Bool.false_eq_true,
             ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
             HProg.eval_pure, hcs]
     · have hMF : ((normIdeal n m k ℓ t s).2.2.newStartB && (normIdeal n m k ℓ t s).2.1.2.ready &&
@@ -1828,9 +1781,9 @@ private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
       simp only [hMF, Bool.false_eq_true, ↓reduceIte]
       have hcs := normIdeal_catchup n m k ℓ t s (normIdeal n m k ℓ t s).1.y
       generalize catchupState n m k ℓ t (normIdeal n m k ℓ t s) (normIdeal n m k ℓ t s).1.y = sc at hcs ⊢
-      have hsent : sc.2.1.1.1.1.sent.isSome = sc.1.judged := by
+      have hsent : sc.2.1.1.1.1.1.isSome = sc.1.judged := by
         have := normIdeal_vb_sent_isSome n m k ℓ t sc; rwa [hcs] at this
-      have hdel : sc.2.1.1.1.1.delivered = sc.1.toAlice := by
+      have hdel : sc.2.1.1.1.1.2 = sc.1.toAlice := by
         have := normIdeal_vb_delivered n m k ℓ t sc; rwa [hcs] at this
       have hfAEq := normIdeal_forA_eq n m k ℓ t sc; rw [hcs] at hfAEq
       have hdelN := normIdeal_vbDeliver n m k ℓ t sc; rw [hcs] at hdelN
@@ -1839,29 +1792,25 @@ private theorem idealSim_stepN_vb (e : (AUTHR.E Bool).Port)
         ⟨⟨⟨⟨vbS, vbD⟩, ba⟩, ab⟩, qm⟩, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩⟩
       dsimp only at hcs hsent hdel hfAEq hdelN htaOfJd ⊢
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, KEY.hsys, idealBaseRel, qMid]
+        auth1BAHsys, keyAbortFlatHsys, idealBaseRel, qMid]
       simp only [HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_bind]
-      rw [AUTHR.handle_E_Deliver.eq_def]
-      dsimp only
       cases jd
       · have htaF : toA = false := htaOfJd rfl
         have hdelF : vbD = false := hdel.trans htaF
         subst htaF; subst hdelF
-        simp only [hsent, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
           HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, hcs]
       · cases toA
         · have hfA : fA = none := by rw [hfAEq]; rfl
           subst hfA
-          simp only [hsent, Bool.not_false, Bool.and_true, ↓reduceIte, HProg.interp,
+          simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.not_false, Bool.and_true, ↓reduceIte, HProg.interp,
             HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-          rw [KEY.handle_E_ToAlice.eq_def]
-          dsimp only
-          simp only [Option.isNone_none, ↓reduceIte, HProg.bind, HProg.whiskerL,
+          simp only [Option.isNone_none, Option.none_or, ↓reduceIte, HProg.bind, HProg.whiskerL,
             HProg.eval_map, HProg.eval_pure, hdelN rfl]
         · have hdelT : vbD = true := hdel
           subst hdelT
-          simp only [hsent, Bool.not_true, Bool.and_false, Bool.false_eq_true,
+          simp only [hsent, Bool.false_or, Bool.true_or, Bool.or_true, Bool.or_false, Bool.not_true, Bool.and_false, Bool.false_eq_true,
             ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
             HProg.eval_pure, hcs]
 
@@ -1894,8 +1843,7 @@ private theorem idealSim_port_A_Start (q : (PostI n m k ℓ t).Q (.inl (.inl .St
   by_cases hM : (nSB && base.2.ready && !sim.measured) = true
   · refine Eq.trans ?_ (mapIdealH_rhs_true n m k ℓ t (.inl (.inl .Start)) q (sim, base, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩) hM).symm
     dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-      HSystem.par, KEY.hsys, idealBaseRel, qMid, RUN, runHandle]
-    rw [KEY.handle_A_Start.eq_def]
+      HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle]
     simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure,
       mapIdealH, hM, ↓reduceIte, mapIdealState, Bool.or_true]
     rw [tensorHom_def']
@@ -1908,8 +1856,7 @@ private theorem idealSim_port_A_Start (q : (PostI n m k ℓ t).Q (.inl (.inl .St
   · have hMF : (nSB && base.2.ready && !sim.measured) = false := Bool.eq_false_iff.mpr hM
     refine Eq.trans ?_ (mapIdealH_rhs_false n m k ℓ t (.inl (.inl .Start)) q (sim, base, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩) hMF).symm
     dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-      HSystem.par, KEY.hsys, idealBaseRel, qMid, RUN, runHandle]
-    rw [KEY.handle_A_Start.eq_def]
+      HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle]
     simp only [HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure,
       mapIdealH, hMF, Bool.false_eq_true, ↓reduceIte, mapIdealState, Bool.or_true]
     ideal_route_u
@@ -1940,9 +1887,7 @@ private theorem idealSim_port_A_Get_meas (q : (PostI n m k ℓ t).Q (.inl (.inl 
   subst hfA
   refine Eq.trans ?_ (mapIdealH_rhs_true n m k ℓ t (.inl (.inl .Get)) q (sim, base, ⟨kI, stA, stB, none, fB, nSA, nGA, nSB, nGB⟩) hM).symm
   dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-    HSystem.par, KEY.hsys, idealBaseRel, qMid, RUN, runHandle]
-  rw [KEY.handle_A_Get.eq_def]
-  dsimp only
+    HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle]
   cases stA
   · simp only [hbaF, htoAF, Bool.not_false, Bool.and_false, Bool.or_false,
       Bool.false_eq_true, ↓reduceIte, HProg.bind, HProg.whiskerL,
@@ -1985,9 +1930,7 @@ private theorem idealSim_port_A_Get_nomeas (q : (PostI n m k ℓ t).Q (.inl (.in
   dsimp only at hMF hstA hfAEq hbaImp ⊢
   refine Eq.trans ?_ (mapIdealH_rhs_false n m k ℓ t (.inl (.inl .Get)) q (sim, base, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩) hMF).symm
   dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-    HSystem.par, KEY.hsys, idealBaseRel, qMid, RUN, runHandle]
-  rw [KEY.handle_A_Get.eq_def]
-  dsimp only
+    HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle]
   by_cases hsA : (sim.aliceSent || nSA) = true
   · have hstAT : stA = true := hstA.trans hsA
     subst hstAT
@@ -2053,8 +1996,7 @@ private theorem idealSim_port_B_Start (q : (PostI n m k ℓ t).Q (.inl (.inr .St
   · have hMF : (nSB && base.2.ready && !sim.measured) = false := by simp [hms]
     refine Eq.trans ?_ (mapIdealH_rhs_false n m k ℓ t (.inl (.inr .Start)) q (sim, base, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩) hMF).symm
     dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-      HSystem.par, KEY.hsys, idealBaseRel, qMid, RUN, runHandle]
-    rw [KEY.handle_B_Start.eq_def]
+      HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle]
     simp only [hms, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
       HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure,
       mapIdealH, mapIdealState]
@@ -2065,8 +2007,7 @@ private theorem idealSim_port_B_Start (q : (PostI n m k ℓ t).Q (.inl (.inr .St
       · have hMT : (nSB && base.2.ready && !sim.measured) = true := by simp [hnSB, hrd, hmsF]
         refine Eq.trans ?_ (mapIdealH_rhs_true n m k ℓ t (.inl (.inr .Start)) q (sim, base, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩) hMT).symm
         dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-          HSystem.par, KEY.hsys, idealBaseRel, qMid, RUN, runHandle]
-        rw [KEY.handle_B_Start.eq_def]
+          HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle]
         simp only [hrd, hmsF, Bool.not_false, Bool.not_true,
           Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, HProg.bind, HProg.whiskerL,
           HProg.eval_map, HProg.eval_pure, mapIdealH, mapIdealState]
@@ -2081,8 +2022,7 @@ private theorem idealSim_port_B_Start (q : (PostI n m k ℓ t).Q (.inl (.inr .St
         have hMF : (nSB && base.2.ready && !sim.measured) = false := by simp [hnSBF]
         refine Eq.trans ?_ (mapIdealH_rhs_false n m k ℓ t (.inl (.inr .Start)) q (sim, base, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩) hMF).symm
         dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-          HSystem.par, KEY.hsys, idealBaseRel, qMid, RUN, runHandle]
-        rw [KEY.handle_B_Start.eq_def]
+          HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle]
         simp only [hrd, hmsF, Bool.not_false, Bool.true_and, ↓reduceIte,
           HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure,
           HProg.eval_meas, mapIdealH, mapIdealState]
@@ -2097,8 +2037,7 @@ private theorem idealSim_port_B_Start (q : (PostI n m k ℓ t).Q (.inl (.inr .St
       have hMF : (nSB && base.2.ready && !sim.measured) = false := by simp [hrdF]
       refine Eq.trans ?_ (mapIdealH_rhs_false n m k ℓ t (.inl (.inr .Start)) q (sim, base, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩) hMF).symm
       dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-        HSystem.par, KEY.hsys, idealBaseRel, qMid, RUN, runHandle]
-      rw [KEY.handle_B_Start.eq_def]
+        HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle]
       simp only [hrdF, hmsF, Bool.not_false, Bool.false_and, Bool.and_false, Bool.false_eq_true,
         ↓reduceIte, HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure,
         mapIdealH, mapIdealState]
@@ -2127,9 +2066,7 @@ private theorem idealSim_port_B_Get_meas (q : (PostI n m k ℓ t).Q (.inl (.inr 
   subst hfB
   refine Eq.trans ?_ (mapIdealH_rhs_true n m k ℓ t (.inl (.inr .Get)) q (sim, base, ⟨kI, stA, stB, fA, none, nSA, nGA, nSB, nGB⟩) hM).symm
   dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-    HSystem.par, KEY.hsys, idealBaseRel, qMid, RUN, runHandle]
-  rw [KEY.handle_B_Get.eq_def]
-  dsimp only
+    HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle]
   cases stB
   · simp only [habF, Bool.not_false, Bool.and_false, Bool.or_false, Bool.false_eq_true,
       ↓reduceIte, HProg.bind, HProg.whiskerL, HProg.eval_map, HProg.eval_pure,
@@ -2173,9 +2110,7 @@ private theorem idealSim_port_B_Get_nomeas (q : (PostI n m k ℓ t).Q (.inl (.in
   dsimp only at hMF hstBImp hmsFImp hfBEq ⊢
   refine Eq.trans ?_ (mapIdealH_rhs_false n m k ℓ t (.inl (.inr .Get)) q (sim, base, ⟨kI, stA, stB, fA, fB, nSA, nGA, nSB, nGB⟩) hMF).symm
   dsimp only [idealSys, idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.besideR, HSystem.relabel,
-    HSystem.par, KEY.hsys, idealBaseRel, qMid, RUN, runHandle]
-  rw [KEY.handle_B_Get.eq_def]
-  dsimp only
+    HSystem.par, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle]
   by_cases hms : sim.measured = true
   · have hsB : stB = true := hstBImp hms
     subst hsB
@@ -2379,7 +2314,7 @@ private theorem idealSim_port_qm_Pass (q : (PostI n m k ℓ t).Q (.inr (.inl .Pa
         HProg.eval_pure, mapIdealH, mapIdealState]
       ideal_route_u
 
-private theorem idealSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
+private theorem idealSim_port_ab (e : (AUTH1.E (C := QSys) (AliceMsg n m k ℓ t)).Port)
     (q : (PostI n m k ℓ t).Q (.inr (.inr (.inl e)))) (s : IdealState n m k ℓ t) :
     letI := (PostI n m k ℓ t).canQ (.inr (.inr (.inl e)))
     letI := (PostI n m k ℓ t).canA (.inr (.inr (.inl e)))
@@ -2399,10 +2334,9 @@ private theorem idealSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       simp only [hM, ↓reduceIte]
       refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTH.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1Hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hM, Bool.or_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR,
         HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTH.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         RunState.msg]
@@ -2417,10 +2351,9 @@ private theorem idealSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       set sn := normIdeal n m k ℓ t s
       simp only [hMF, Bool.false_eq_true, ↓reduceIte]
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTH.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1Hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hMF, Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind,
         HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTH.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         RunState.msg]
@@ -2442,11 +2375,10 @@ private theorem idealSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       simp only [hM, ↓reduceIte]
       refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTH.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1Hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hM, hbaF, hanF, habF, Bool.and_false, Bool.false_or, Bool.or_true, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR,
         HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTH.handle_E_Deliver.eq_def]
       simp only [hbaF, hanF, habF, Option.isSome_none, Bool.false_and, Bool.and_false, Bool.or_false,
         Bool.false_eq_true, ↓reduceIte,
         HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, mapIdealH,
@@ -2465,10 +2397,9 @@ private theorem idealSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
       set sn := normIdeal n m k ℓ t s
       simp only [hMF, Bool.false_eq_true, ↓reduceIte]
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTH.hsys, KEY.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1Hsys, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hMF, Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind,
         HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTH.handle_E_Deliver.eq_def]
       by_cases han' : (sn.1.answered || (sn.2.2.newGetA && sn.1.baDone)) = true
       · by_cases hab : sn.1.abDone = true
         · rw [htbEq, hab]
@@ -2483,8 +2414,7 @@ private theorem idealSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
           simp only [han', Bool.not_false, Bool.and_true,
             Option.isSome_some, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
             HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-          rw [KEY.handle_E_ToBob.eq_def]
-          simp only [han', habF, hfB, Option.isNone_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+          simp only [han', habF, hfB, Option.isNone_none, Option.none_or, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
             HProg.bind, HProg.whiskerL, HProg.eval_map,
             HProg.eval_pure, mapIdealH, mapIdealState]
           ideal_route_u
@@ -2495,7 +2425,7 @@ private theorem idealSim_port_ab (e : (AUTH.E (AliceMsg n m k ℓ t)).Port)
           HProg.whiskerR, HProg.eval_map, HProg.eval_pure, mapIdealH, mapIdealState]
         ideal_route_u
 
-private theorem idealSim_port_ba (e : (AUTHR.E (BobMsg n)).Port)
+private theorem idealSim_port_ba (e : (AUTH1_BA.E (C := QSys) (BobMsg n)).Port)
     (q : (PostI n m k ℓ t).Q (.inr (.inr (.inr (.inl e))))) (s : IdealState n m k ℓ t) :
     letI := (PostI n m k ℓ t).canQ (.inr (.inr (.inr (.inl e))))
     letI := (PostI n m k ℓ t).canA (.inr (.inr (.inr (.inl e))))
@@ -2515,10 +2445,9 @@ private theorem idealSim_port_ba (e : (AUTHR.E (BobMsg n)).Port)
       simp only [hM, ↓reduceIte]
       refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1BAHsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hM, Bool.or_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
         HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       ideal_route_u_u
@@ -2532,10 +2461,9 @@ private theorem idealSim_port_ba (e : (AUTHR.E (BobMsg n)).Port)
       set sn := normIdeal n m k ℓ t s
       simp only [hMF, Bool.false_eq_true, ↓reduceIte]
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1BAHsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hMF, Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind,
         HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       ideal_route_u
@@ -2550,10 +2478,9 @@ private theorem idealSim_port_ba (e : (AUTHR.E (BobMsg n)).Port)
       simp only [hM, ↓reduceIte]
       refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1BAHsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hM, Bool.or_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
         HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Deliver.eq_def]
       simp only [Option.isSome_some, Bool.false_and, Bool.or_true, Bool.false_eq_true, ↓reduceIte,
         HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure,
         mapIdealH, mapIdealState]
@@ -2569,10 +2496,9 @@ private theorem idealSim_port_ba (e : (AUTHR.E (BobMsg n)).Port)
       set sn := normIdeal n m k ℓ t s
       simp only [hMF, Bool.false_eq_true, ↓reduceIte]
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1BAHsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hMF, Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind,
         HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Deliver.eq_def]
       by_cases hms : sn.1.measured = true
       · simp only [hms, Option.isSome_some, Bool.false_and, Bool.or_true, Bool.false_eq_true,
           ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
@@ -2585,7 +2511,7 @@ private theorem idealSim_port_ba (e : (AUTHR.E (BobMsg n)).Port)
           HProg.whiskerR, HProg.eval_map, HProg.eval_pure, mapIdealH, mapIdealState]
         ideal_route_u
 
-private theorem idealSim_port_vb (e : (AUTHR.E Bool).Port)
+private theorem idealSim_port_vb (e : (AUTH1_BA.E (C := QSys) Bool).Port)
     (q : (PostI n m k ℓ t).Q (.inr (.inr (.inr (.inr e))))) (s : IdealState n m k ℓ t) :
     letI := (PostI n m k ℓ t).canQ (.inr (.inr (.inr (.inr e))))
     letI := (PostI n m k ℓ t).canA (.inr (.inr (.inr (.inr e))))
@@ -2605,10 +2531,9 @@ private theorem idealSim_port_vb (e : (AUTHR.E Bool).Port)
       simp only [hM, ↓reduceIte]
       refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1BAHsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hM, Bool.or_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR,
         HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         RunState.pass, RunState.finish, RunState.msg]
@@ -2623,10 +2548,9 @@ private theorem idealSim_port_vb (e : (AUTHR.E Bool).Port)
       set sn := normIdeal n m k ℓ t s
       simp only [hMF, Bool.false_eq_true, ↓reduceIte]
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1BAHsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hMF, Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind,
         HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Read.eq_def]
       simp only [HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map,
         HProg.eval_pure, mapIdealH, mapIdealState, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         RunState.pass, RunState.finish, RunState.msg]
@@ -2649,11 +2573,10 @@ private theorem idealSim_port_vb (e : (AUTHR.E Bool).Port)
       simp only [hM, ↓reduceIte]
       refine congrArg (_ ≫ ·) (congrArg (AC.Register.case _) (funext fun y' => ?_))
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1BAHsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hM, habF, hjdF, htaF, Bool.and_false, Bool.false_or, Bool.or_true, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL, HProg.whiskerR,
         HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Deliver.eq_def]
       simp only [habF, hjdF, htaF, Option.isSome_none, Bool.false_and, Bool.and_false, Bool.or_false,
         Bool.false_eq_true, ↓reduceIte,
         HProg.bind, HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_pure, mapIdealH,
@@ -2671,10 +2594,9 @@ private theorem idealSim_port_vb (e : (AUTHR.E Bool).Port)
       set sn := normIdeal n m k ℓ t s
       simp only [hMF, Bool.false_eq_true, ↓reduceIte]
       dsimp only [idealBase, assumpSys, abBaVbSys, baVbSys, HSystem.relabel, HSystem.par,
-        AUTHR.hsys, KEY.hsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
+        auth1BAHsys, keyAbortFlatHsys, idealBaseRel, qMid, RUN, runHandle, catchupState]
       simp only [hMF, Bool.or_false, Bool.false_eq_true, ↓reduceIte, HProg.interp, HProg.bind,
         HProg.whiskerL, HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-      rw [AUTHR.handle_E_Deliver.eq_def]
       by_cases hjd' : (sn.1.judged || (sn.2.2.newGetB && sn.1.abDone)) = true
       · by_cases hta : sn.1.toAlice = true
         · simp only [hjd', hta, Bool.not_true, Bool.and_false, Bool.or_true, Bool.false_and,
@@ -2687,8 +2609,7 @@ private theorem idealSim_port_vb (e : (AUTHR.E Bool).Port)
           simp only [hjd', htaF, Bool.not_false, Bool.and_true,
             Option.isSome_some, ↓reduceIte, HProg.interp, HProg.bind, HProg.whiskerL,
             HProg.whiskerR, HProg.eval_map, HProg.eval_bind, HProg.eval_pure]
-          rw [KEY.handle_E_ToAlice.eq_def]
-          simp only [hjd', htaF, hfA, Option.isNone_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+          simp only [hjd', htaF, hfA, Option.isNone_none, Option.none_or, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
             HProg.bind, HProg.whiskerL, HProg.eval_map,
             HProg.eval_pure, mapIdealH, mapIdealState]
           ideal_route_u
@@ -2722,7 +2643,7 @@ def idealSimHomOn : AC.Resource.HomOn (idealSys n m k ℓ t).res (RUN .ideal n m
 /-- **Stage S1b**: every distinguisher observes the exact same probability on the ideal world
 (`post_secure.sim` on `KEY ℓ`) and on `RUN .ideal`. -/
 theorem obs_ideal_eq_run (D : AC.Distinguisher (PostIface n m k ℓ t)) :
-    AC.obs (((KEY ℓ).comp (AC.Converter.parR (KEY.H ℓ).iface (idealSimConv n m k ℓ t))).comp D) =
+    AC.obs (((KEY_ABORT (C := QSys) (Bits ℓ)).comp (AC.Converter.parR (KeyH ℓ).iface (idealSimConv n m k ℓ t))).comp D) =
       (AC.attach D ((RUN .ideal n m k ℓ t).res.restrict (postRel n m k ℓ t))).obs := by
   rw [AC.obs_comp, AC.toRes_comp]
   let h1 := ((idealSimHomOn n m k ℓ t).restrict (postRel n m k ℓ t))

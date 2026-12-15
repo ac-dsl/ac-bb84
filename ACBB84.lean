@@ -1,6 +1,7 @@
 import ACBB84.Algorithms
 import ACBB84.Specs
 import ACBB84.Proofs.QLayer
+import ACBB84.Proofs.KeyHsys
 import ACBB84.Toys.T1
 import ACBB84.Toys.T2
 import ACBB84.Toys.T3
@@ -13,3 +14,4 @@ import ACBB84.Proofs.PostEPR
 import ACBB84.Proofs.PostSecrecy
 import ACBB84.Proofs.PostAvail
 import ACBB84.Proofs.Post
+import ACBB84.Proofs.Compose

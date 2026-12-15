@@ -7,7 +7,19 @@ lintDriver = "batteries/runLinter"
 # Local development: share ac-core's built dependencies (Mathlib) instead of rebuilding them.
 packagesDir = "../ac-core/.lake/packages"
 
-# BB84 and the toy protocols that lead to it, written in ac-lang and read in the quantum model.
+# BB84 and the toy protocols that lead to it, built on ac-std, ac-qkd, and ac-otp.
+[[require]]
+name = "ACStd"
+path = "../ac-std"
+
+[[require]]
+name = "ACQKD"
+path = "../ac-qkd"
+
+[[require]]
+name = "ACOtp"
+path = "../ac-otp"
+
 [[require]]
 name = "ACQuantum"
 path = "../ac-quantum"
