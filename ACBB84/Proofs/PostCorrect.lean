@@ -25,137 +25,7 @@ namespace ACBB84.PostCorrect
 
 noncomputable section
 
-/-- Evaluating a closed `HSystem`'s `stepM` at a fixed classical state `s` pushes `writeP s` inside
-the input `AC.Register.case`. -/
-theorem hsys_atState_stepM {I : QIface QSys} (R : HSystem (QIface.empty (C := QSys)) I)
-    (j : I.Port) (s : R.S) :
-    letI := R.canS
-    (I.iface.In j ◁ writeP s R.Q) ≫ R.stepM j =
-      AC.Register.case (L := 𝟙_ QSys) (R := I.qInObj j ⊗ R.Q)
-        (((packQIso (I.Q j) (I.qIn j)).hom ▷ R.Q) ≫
-          (α_ (AC.reg QSys (I.Q j)) (I.qInObj j) R.Q).hom ≫ (λ_ _).inv)
-        (fun q => (λ_ (I.qInObj j ⊗ R.Q)).hom ≫
-          (R.handle j q s).eval fun r => writeQ r.1 (I.qOut j) ⊗ₘ writeP r.2 R.Q) := by
-  let _ := R.canS
-  unfold HSystem.stepM
-  rw [AC.Register.comp_case]
-  have e1 : (I.iface.In j ◁ writeP s R.Q) ≫
-      ((packQIso (I.Q j) (I.qIn j)).hom ▷ (AC.reg QSys R.S ⊗ R.Q)) ≫
-      (α_ (AC.reg QSys (I.Q j)) (I.qInObj j) (AC.reg QSys R.S ⊗ R.Q)).hom ≫ (λ_ _).inv =
-      (((packQIso (I.Q j) (I.qIn j)).hom ▷ R.Q) ≫
-        (α_ (AC.reg QSys (I.Q j)) (I.qInObj j) R.Q).hom ≫ (λ_ _).inv) ≫
-      (𝟙 (𝟙_ QSys) ⊗ₘ (AC.reg QSys (I.Q j) ◁ (I.qInObj j ◁ writeP s R.Q))) := by
-    simp only [id_tensorHom, Category.assoc]
-    rw [whisker_exchange_assoc, ← leftUnitor_inv_naturality, ← associator_naturality_right_assoc]
-  rw [e1, AC.Register.case_context]
-  congr 1; funext q
-  simp only [id_tensorHom]
-  rw [AC.Register.comp_case]
-  have e2 : (𝟙_ QSys ◁ (I.qInObj j ◁ writeP s R.Q)) ≫ (λ_ _).hom =
-      (λ_ (I.qInObj j ⊗ R.Q)).hom ≫
-      (I.qInObj j ◁ ((λ_ R.Q).inv ≫ (AC.Register.point s ▷ R.Q))) := by
-    rw [leftUnitor_naturality]; rfl
-  rw [e2, ← AC.Register.comp_case, AC.Register.case_point]
-
-/-- Supermartingale bound for a single `AC.Register.case` branch sum from a per-query bound. -/
-theorem expectV_case_hsys_le {I : QIface QSys} {S : Type} [Finite S] [Nonempty S] {Q : QSys}
-    (V : S → ℝ) (j : I.Port) (s : S) (A : QSys)
-    (M : Matrix ((A ⊗ I.iface.In j) ⊗ Q : QSys) ((A ⊗ I.iface.In j) ⊗ Q : QSys) ℂ)
-    (hM : M.PosSemidef)
-    (branch : I.Q j → (I.qInObj j ⊗ Q ⟶ I.iface.Out j ⊗ (AC.reg QSys S ⊗ Q)))
-    (hq : ∀ (q : I.Q j)
-      (N : Matrix ((A ⊗ 𝟙_ QSys) ⊗ (I.qInObj j ⊗ Q) : QSys) ((A ⊗ 𝟙_ QSys) ⊗ (I.qInObj j ⊗ Q) : QSys) ℂ),
-      N.PosSemidef →
-      expectV V (mm (((ρ_ A).hom ▷ (I.qInObj j ⊗ Q)) ≫
-          (A ◁ branch q) ≫
-          (α_ A (I.iface.Out j) (AC.reg QSys S ⊗ Q)).inv) N) ≤ V s * N.trace.re) :
-    letI := I.canQ j
-    expectV V (mm ((α_ A (I.iface.In j) Q).hom ≫
-        (A ◁ AC.Register.case (L := 𝟙_ QSys) (R := I.qInObj j ⊗ Q)
-          (((packQIso (I.Q j) (I.qIn j)).hom ▷ Q) ≫
-            (α_ (AC.reg QSys (I.Q j)) (I.qInObj j) Q).hom ≫ (λ_ _).inv)
-          (fun q => (λ_ (I.qInObj j ⊗ Q)).hom ≫ branch q)) ≫
-        (α_ A (I.iface.Out j) (AC.reg QSys S ⊗ Q)).inv) M) ≤
-      V s * M.trace.re := by
-  let _ := Fintype.ofFinite S
-  let _ := Classical.decEq S
-  let _ := I.canQ j
-  set f0 : I.iface.In j ⊗ Q ⟶ 𝟙_ QSys ⊗ (AC.reg QSys (I.Q j) ⊗ (I.qInObj j ⊗ Q)) :=
-    ((packQIso (I.Q j) (I.qIn j)).hom ▷ Q) ≫
-      (α_ (AC.reg QSys (I.Q j)) (I.qInObj j) Q).hom ≫ (λ_ _).inv
-  rw [AC.Register.whiskerLeft_case, ← Category.assoc, AC.Register.comp_case, AC.Register.case_comp]
-  set f1 : (A ⊗ I.iface.In j) ⊗ Q ⟶ (A ⊗ 𝟙_ QSys) ⊗ (AC.reg QSys (I.Q j) ⊗ (I.qInObj j ⊗ Q)) :=
-    (α_ A (I.iface.In j) Q).hom ≫ (A ◁ f0) ≫ (α_ A (𝟙_ QSys) _).inv
-  have hcase :
-      mm (AC.Register.case (L := A ⊗ 𝟙_ QSys) (R := I.qInObj j ⊗ Q) f1
-        (fun q => ((α_ A (𝟙_ QSys) (I.qInObj j ⊗ Q)).hom ≫
-          (A ◁ ((λ_ (I.qInObj j ⊗ Q)).hom ≫ branch q))) ≫
-          (α_ A (I.iface.Out j) (AC.reg QSys S ⊗ Q)).inv)) M =
-      ∑ q : AC.reg QSys (I.Q j),
-        mm (((ρ_ A).hom ▷ (I.qInObj j ⊗ Q)) ≫
-          (A ◁ branch q) ≫
-          (α_ A (I.iface.Out j) (AC.reg QSys S ⊗ Q)).inv)
-          (select (L := A ⊗ 𝟙_ QSys) (R := I.qInObj j ⊗ Q) q (mm f1 M)) := by
-    rw [register_case]
-    simp only [mm_case, caseMap, LinearMap.sum_apply, LinearMap.comp_apply]
-    refine Finset.sum_congr rfl fun q _ => ?_
-    congr 2
-    have hr : (α_ A (𝟙_ QSys) (I.qInObj j ⊗ Q)).hom ≫ (A ◁ (λ_ (I.qInObj j ⊗ Q)).hom) =
-        (ρ_ A).hom ▷ (I.qInObj j ⊗ Q) := by monoidal
-    simp only [MonoidalCategory.whiskerLeft_comp, Category.assoc, reassoc_of% hr]
-  rw [hcase, expectV_sum]
-  let _ := (A ⊗ 𝟙_ QSys : QSys).fintype
-  let _ := (I.qInObj j ⊗ Q : QSys).fintype
-  calc ∑ q : AC.reg QSys (I.Q j), expectV V _
-      ≤ ∑ q : AC.reg QSys (I.Q j),
-          V s * (select (L := A ⊗ 𝟙_ QSys) (R := I.qInObj j ⊗ Q) q (mm f1 M)).trace.re := by
-        refine Finset.sum_le_sum fun q _ => hq q _ ((mm_posSemidef f1 hM).submatrix _)
-    _ = V s * (∑ q : AC.reg QSys (I.Q j),
-          (select (L := A ⊗ 𝟙_ QSys) (R := I.qInObj j ⊗ Q) q (mm f1 M)).trace).re := by
-        rw [← Finset.mul_sum, Complex.re_sum]
-    _ = V s * (mm f1 M).trace.re := by
-        congr 2
-        simp only [Matrix.trace, Matrix.diag, select, MatrixMap.submatrix, LinearMap.coe_mk]
-        have hL : ∑ q : AC.reg QSys (I.Q j),
-              ∑ p : (A ⊗ 𝟙_ QSys : QSys).carrier × (I.qInObj j ⊗ Q : QSys).carrier,
-                mm f1 M (p.1, q, p.2) (p.1, q, p.2) =
-            ∑ l : (A ⊗ 𝟙_ QSys : QSys), ∑ q : AC.reg QSys (I.Q j), ∑ rq : (I.qInObj j ⊗ Q : QSys),
-              mm f1 M (l, q, rq) (l, q, rq) := by
-          simp_rw [Fintype.sum_prod_type]; exact Finset.sum_comm
-        have hR : ∑ p : (A ⊗ 𝟙_ QSys : QSys).carrier × ((AC.reg QSys (I.Q j)).carrier × (I.qInObj j ⊗ Q : QSys).carrier),
-              mm f1 M p p =
-            ∑ l : (A ⊗ 𝟙_ QSys : QSys), ∑ q : AC.reg QSys (I.Q j), ∑ rq : (I.qInObj j ⊗ Q : QSys),
-              mm f1 M (l, q, rq) (l, q, rq) := by
-          simp_rw [Fintype.sum_prod_type]
-        exact hL.trans hR.symm
-    _ = V s * M.trace.re := by rw [(f1 : CPTPMap _ _ ℂ).TP M]
-
-/-- Helper: `expectV` of a single pure/map `HProg` output `(a, s')` equals `V s' * N.trace.re`. -/
-theorem expectV_branch_pure {I : QIface QSys} (R : HSystem (QIface.empty (C := QSys)) I)
-    [Fintype R.S] [DecidableEq R.S] [Nonempty R.S]
-    (V : R.S → ℝ) (j : I.Port) (A : QSys)
-    (f : I.qInObj j ⊗ R.Q ⟶ I.qOutObj j ⊗ R.Q) (a : I.A j) (s' : R.S)
-    (N : Matrix ((A ⊗ 𝟙_ QSys) ⊗ (I.qInObj j ⊗ R.Q) : QSys) ((A ⊗ 𝟙_ QSys) ⊗ (I.qInObj j ⊗ R.Q) : QSys) ℂ) :
-    letI := R.canS
-    letI := I.canA j
-    expectV V (mm (((ρ_ A).hom ▷ (I.qInObj j ⊗ R.Q)) ≫
-        (A ◁ (f ≫ (writeQ a (I.qOut j) ⊗ₘ writeP s' R.Q))) ≫
-        (α_ A (I.iface.Out j) (AC.reg QSys R.S ⊗ R.Q)).inv) N) =
-      V s' * N.trace.re := by
-  let _ := R.canS
-  let _ := I.canA j
-  have hfac :
-      ((ρ_ A).hom ▷ (I.qInObj j ⊗ R.Q)) ≫
-      (A ◁ (f ≫ (writeQ a (I.qOut j) ⊗ₘ writeP s' R.Q))) ≫
-      (α_ A (I.iface.Out j) (AC.reg QSys R.S ⊗ R.Q)).inv =
-      (((ρ_ A).hom ▷ (I.qInObj j ⊗ R.Q)) ≫
-        (A ◁ (f ≫ (writeQ a (I.qOut j) ▷ R.Q))) ≫ (α_ A (I.iface.Out j) R.Q).inv) ≫
-      ((A ⊗ I.iface.Out j) ◁ writeP s' R.Q) := by
-    rw [MonoidalCategory.tensorHom_def, MonoidalCategory.whiskerLeft_comp,
-      MonoidalCategory.whiskerLeft_comp, Category.assoc, Category.assoc,
-      associator_inv_naturality_right]
-    simp only [MonoidalCategory.whiskerLeft_comp, Category.assoc]
-  rw [hfac, expectV_mm_writeP]
+export ACQuantum.Route (hsys_atState_stepM expectV_case_hsys_le expectV_branch_pure)
 
 /-! ## `RUN_defer`: defers drawing `au : Seed m t` to `A.Get` -/
 
@@ -622,11 +492,7 @@ private theorem card_bad_au_le (s : RunState n m k ℓ t) :
       have hpos : (0 : ℝ) < (2 : ℝ) ^ t := by positivity
       rw [le_mul_inv_iff₀ hpos, hcR]
 
-def resToConv {P : AC.Interface QSys} (R : AC.Resource P) :
-    AC.Converter (AC.Interface.empty (C := QSys)) P where
-  State := R.State
-  init := R.init
-  answer j := .ret (R.step j)
+export ACQuantum.Route (resToConv)
 
 private theorem dist_run_defer_real_mid (D : AC.Distinguisher (PostI n m k ℓ t).iface) :
     |((AC.attach D (RUN_defer .real n m k ℓ t).res).obs) -

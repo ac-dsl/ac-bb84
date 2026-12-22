@@ -17,121 +17,7 @@ namespace ACBB84.PostRun
 
 noncomputable section
 
-/-! ## Generic `convOn` fusion helpers -/
-
-private theorem embedL_precomp {P K : AC.Interface QSys} {A A' B : QSys}
-    (f : A' ⟶ A) (p : AC.Prog P A B) :
-    (p.precomp f).embedL (P' := K) = p.embedL.precomp f := by
-  cases p <;> rfl
-
-private theorem embedR_precomp {P K : AC.Interface QSys} {A A' B : QSys}
-    (f : A' ⟶ A) (p : AC.Prog P A B) :
-    (p.precomp f).embedR (P := K) = p.embedR.precomp f := by
-  cases p <;> rfl
-
-private theorem embedL_comp {P K : AC.Interface QSys} {A B D : QSys}
-    (p : AC.Prog P A B) (q : AC.Prog P B D) :
-    (p.comp q).embedL (P' := K) = p.embedL.comp q.embedL := by
-  induction p with
-  | ret f => exact embedL_precomp f q
-  | call i X pre k ih => simp only [AC.Prog.comp, AC.Prog.embedL, ih]
-  | case X L Rc f k ih => simp only [AC.Prog.comp, AC.Prog.embedL]; congr 1; funext x; exact ih x q
-
-private theorem embedR_comp {P K : AC.Interface QSys} {A B D : QSys}
-    (p : AC.Prog P A B) (q : AC.Prog P B D) :
-    (p.comp q).embedR (P := K) = p.embedR.comp q.embedR := by
-  induction p with
-  | ret f => exact embedR_precomp f q
-  | call i X pre k ih => simp only [AC.Prog.comp, AC.Prog.embedR, ih]
-  | case X L Rc f k ih => simp only [AC.Prog.comp, AC.Prog.embedR]; congr 1; funext x; exact ih x q
-
-private theorem run_embedL_rename {I I₀ K : AC.Interface QSys} (mI : AC.Relabel I₀ I)
-    (R : AC.Resource (I₀ ⊕ᵢ K)) {A B : QSys} (p : AC.Prog I A B) :
-    AC.run R (p.rename mI).embedL =
-      AC.run (R.restrict (AC.Relabel.sum mI (AC.Relabel.id K))) p.embedL := by
-  induction p with
-  | ret f => rfl
-  | call i X pre k ih =>
-    simp only [AC.Prog.rename, AC.Prog.embedL, embedL_precomp, AC.run, AC.run_precomp, ih,
-      AC.Resource.restrict_step, AC.Resource.restrict_State, AC.Relabel.sum, Sum.map_inl]
-    monoidal
-  | case X L Rc f k ih =>
-    simp only [AC.Prog.rename, AC.Prog.embedL, AC.run, ih, AC.Resource.restrict_State]
-
-private theorem run_embedR_rename {I I₀ K : AC.Interface QSys} (mI : AC.Relabel I₀ I)
-    (R : AC.Resource (K ⊕ᵢ I₀)) {A B : QSys} (p : AC.Prog I A B) :
-    AC.run R (p.rename mI).embedR =
-      AC.run (R.restrict (AC.Relabel.sum (AC.Relabel.id K) mI)) p.embedR := by
-  induction p with
-  | ret f => rfl
-  | call i X pre k ih =>
-    simp only [AC.Prog.rename, AC.Prog.embedR, embedR_precomp, AC.run, AC.run_precomp, ih,
-      AC.Resource.restrict_step, AC.Resource.restrict_State, AC.Relabel.sum, Sum.map_inr]
-    monoidal
-  | case X L Rc f k ih =>
-    simp only [AC.Prog.rename, AC.Prog.embedR, AC.run, ih, AC.Resource.restrict_State]
-
-private theorem restrict_sum_id_inr {P Q K : AC.Interface QSys} (m : AC.Relabel P Q)
-    (R : AC.Resource (P ⊕ᵢ K)) (k : K.Port) :
-    (R.restrict (AC.Relabel.sum m (AC.Relabel.id K))).step (.inr k) =
-      (eqToHom (rfl : K.In k = K.In k) ▷ R.State) ≫ R.step (.inr k) ≫
-        (eqToHom (rfl : K.Out k = K.Out k) ▷ R.State) := rfl
-
-private theorem restrict_sum_id_inl {P Q K : AC.Interface QSys} (m : AC.Relabel P Q)
-    (R : AC.Resource (K ⊕ᵢ P)) (k : K.Port) :
-    (R.restrict (AC.Relabel.sum (AC.Relabel.id K) m)).step (.inl k) =
-      (eqToHom (rfl : K.In k = K.In k) ▷ R.State) ≫ R.step (.inl k) ≫
-        (eqToHom (rfl : K.Out k = K.Out k) ▷ R.State) := rfl
-
-/-- Attaching `(sys.convOn mI mJ).parL K` to `R` equals attaching `sys.conv.parL K` to `R.restrict (mI ⊕ id)`
-and restricting the outside by `mJ ⊕ id`. -/
-def convOn_parL_iso {I J : QIface QSys} {I₀ J₀ K : AC.Interface QSys}
-    (sys : HSystem I J) (mI : AC.Relabel I₀ I.iface) (mJ : AC.Relabel J.iface J₀)
-    (R : AC.Resource (I₀ ⊕ᵢ K)) :
-    AC.Resource.Iso
-      (AC.attach ((sys.convOn mI mJ).parL K) R)
-      ((AC.attach (sys.conv.parL K) (R.restrict (AC.Relabel.sum mI (AC.Relabel.id K)))).restrict
-        (AC.Relabel.sum mJ (AC.Relabel.id K))) where
-  e := Iso.refl _
-  init := by simp [AC.attach, HSystem.convOn, HSystem.conv, AC.Converter.parL, AC.Resource.restrict]
-  step j := by
-    rcases j with j | k
-    · simp only [AC.attach, HSystem.convOn, HSystem.conv, AC.Converter.parL, AC.Resource.restrict,
-        AC.Relabel.sum, Sum.map_inl, Iso.refl_hom, MonoidalCategory.whiskerLeft_id,
-        Category.id_comp, Category.comp_id, embedL_comp, embedL_precomp, AC.run_comp,
-        AC.run_precomp, AC.Prog.embedL, AC.run, run_embedL_rename, Category.assoc]
-      rw [associator_inv_naturality_left_assoc, associator_naturality_left]
-    · rw [restrict_sum_id_inr]
-      simp only [AC.attach, HSystem.convOn, HSystem.conv, AC.Converter.parL,
-        AC.Resource.restrict_State, AC.run_pass, eqToHom_refl, id_whiskerRight, Iso.refl_hom,
-        MonoidalCategory.whiskerLeft_id, Category.id_comp, Category.comp_id, Category.assoc]
-      rw [restrict_sum_id_inr]
-      simp only [eqToHom_refl, id_whiskerRight, Category.id_comp, Category.comp_id]
-
-/-- Attaching `AC.Converter.parR K (sys.convOn mI mJ)` to `R` equals attaching `parR K sys.conv`
-to `R.restrict (id ⊕ mI)` and restricting the outside by `id ⊕ mJ`. -/
-def convOn_parR_iso {I J : QIface QSys} {I₀ J₀ K : AC.Interface QSys}
-    (sys : HSystem I J) (mI : AC.Relabel I₀ I.iface) (mJ : AC.Relabel J.iface J₀)
-    (R : AC.Resource (K ⊕ᵢ I₀)) :
-    AC.Resource.Iso
-      (AC.attach (AC.Converter.parR K (sys.convOn mI mJ)) R)
-      ((AC.attach (AC.Converter.parR K sys.conv) (R.restrict (AC.Relabel.sum (AC.Relabel.id K) mI))).restrict
-        (AC.Relabel.sum (AC.Relabel.id K) mJ)) where
-  e := Iso.refl _
-  init := by simp [AC.attach, HSystem.convOn, HSystem.conv, AC.Converter.parR, AC.Resource.restrict]
-  step j := by
-    rcases j with k | j
-    · rw [restrict_sum_id_inl]
-      simp only [AC.attach, HSystem.convOn, HSystem.conv, AC.Converter.parR,
-        AC.Resource.restrict_State, AC.run_pass, eqToHom_refl, id_whiskerRight, Iso.refl_hom,
-        MonoidalCategory.whiskerLeft_id, Category.id_comp, Category.comp_id, Category.assoc]
-      rw [restrict_sum_id_inl]
-      simp only [eqToHom_refl, id_whiskerRight, Category.id_comp, Category.comp_id]
-    · simp only [AC.attach, HSystem.convOn, HSystem.conv, AC.Converter.parR, AC.Resource.restrict,
-        AC.Relabel.sum, Sum.map_inr, Iso.refl_hom, MonoidalCategory.whiskerLeft_id,
-        Category.id_comp, Category.comp_id, embedR_comp, embedR_precomp, AC.run_comp,
-        AC.run_precomp, AC.Prog.embedR, AC.run, run_embedR_rename, Category.assoc]
-      rw [associator_inv_naturality_left_assoc, associator_naturality_left]
+export ACQuantum.Route (convOn_parL_iso convOn_parR_iso)
 
 /-! ## Interfaces and relabellings for `post_secure` -/
 
@@ -139,11 +25,7 @@ section Interfaces
 
 variable (n m k ℓ t : ℕ)
 
-/-- `QIface` views of `ACStd.KEY_ABORT (Bits ℓ)`. -/
-abbrev KeyA (ℓ : ℕ) : QIface QSys := QIface.ofCIface (KEY_ABORT.A (C := QSys) (Bits ℓ))
-abbrev KeyB (ℓ : ℕ) : QIface QSys := QIface.ofCIface (KEY_ABORT.B (C := QSys) (Bits ℓ))
-abbrev KeyH (ℓ : ℕ) : QIface QSys := QIface.ofCIface (KEY_ABORT.H (C := QSys) (Bits ℓ))
-abbrev KeyE (ℓ : ℕ) : QIface QSys := QIface.ofCIface (KEY_ABORT.E (C := QSys) (Bits ℓ))
+export ACQKD (KeyA KeyB KeyH KeyE)
 
 /-- The 4 adversarial interfaces of `post`'s assumed resources, as one `QIface`. -/
 abbrev EPost : QIface QSys :=

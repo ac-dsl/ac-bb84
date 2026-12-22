@@ -42,8 +42,8 @@ noncomputable section
 
 /-- Total BB84 security error (TL17 Thm. 2 + Thm. 3, `δ = 0, r = 0`):
 authentication collision `2^{-t}` + privacy amplification `epsPA` + parameter estimation `2·epsPE`. -/
-def bb84Eps (m k ℓ t : ℕ) (ν : ℝ) : ℝ :=
-  (2 : ℝ) ^ (-(t : ℤ)) + epsPA m ℓ t ν + 2 * epsPE m k ν
+abbrev bb84Eps (m k ℓ t : ℕ) (ν : ℝ) : ℝ :=
+  ACQKD.qkdEps m k ℓ t ν
 
 /-- **Classical post-processing security (`post_secure`)**: constructs `KEY ℓ` from
 `[QMEAS n, [AUTH, [AUTHR, AUTHR]]]` available within `honestAbort n m k` and secure within
